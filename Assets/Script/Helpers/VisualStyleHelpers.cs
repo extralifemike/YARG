@@ -20,6 +20,7 @@ namespace YARG.Assets.Script.Helpers
                 GameMode.FiveLaneDrums => VisualStyle.FiveLaneDrums,
                 GameMode.EliteDrums => instrument is Instrument.FiveLaneDrums ? VisualStyle.FiveLaneDrums : VisualStyle.FourLaneDrums,
                 GameMode.ProKeys => instrument is Instrument.ProKeys ? VisualStyle.ProKeys : VisualStyle.FiveLaneKeys,
+                GameMode.ProGuitar => VisualStyle.ProGuitar,
                 _ => throw new Exception("Unhandled.")
             };
         }

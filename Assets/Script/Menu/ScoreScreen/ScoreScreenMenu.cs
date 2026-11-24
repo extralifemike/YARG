@@ -222,6 +222,7 @@ namespace YARG.Menu.ScoreScreen
                 {
                     case GameMode.FiveFretGuitar:
                     case GameMode.SixFretGuitar:
+                    case GameMode.ProGuitar: // pro guitar records guitar stats
                     {
                         card = Instantiate(_guitarCardPrefab, _cardContainer);
                         ((ScoreCard<GuitarStats>)card).Initialize(score.IsHighScore, score.Player, score.Stats as GuitarStats, score.IsReplay);

@@ -57,7 +57,8 @@ namespace YARG.Themes
             var parent = style switch
             {
                 VisualStyle.FiveFretGuitar or
-                VisualStyle.FiveLaneKeys   => _fiveFretNotes,
+                VisualStyle.FiveLaneKeys or
+                VisualStyle.ProGuitar      => _fiveFretNotes,
                 VisualStyle.SixFretGuitar  => _sixFretNotes,
                 VisualStyle.FourLaneDrums  => _fourLaneNotes,
                 VisualStyle.FiveLaneDrums  => _fiveLaneNotes,

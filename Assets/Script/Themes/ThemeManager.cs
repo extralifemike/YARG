@@ -163,8 +163,11 @@ namespace YARG.Themes
 
         public ThemeContainer GetThemeContainer(ThemePreset preset, VisualStyle style)
         {
+            // Pro guitar draws five-fret note models, so any theme with five-fret notes supports it
+            var requiredStyle = style == VisualStyle.ProGuitar ? VisualStyle.FiveFretGuitar : style;
+
             // Check if the theme supports the game mode
-            if (!preset.SupportedStyles.Contains(style))
+            if (!preset.SupportedStyles.Contains(requiredStyle))
             {
                 YargLogger.LogFormatInfo("Theme `{0}` does not support `{1}`. Falling back to the default theme.",
                     preset.Name, style);
@@ -192,6 +195,9 @@ namespace YARG.Themes
         FiveLaneDrums,
 
         FiveLaneKeys,
-        ProKeys
+        ProKeys,
+
+        // Uses the five-fret note models; kept separate so its prefab cache doesn't mix with five-fret's
+        ProGuitar
     }
 }

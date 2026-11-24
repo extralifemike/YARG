@@ -1546,7 +1546,7 @@ MonoBehaviour:
   _fiveLaneDrumsPrefab: {fileID: 7912406415472637727, guid: b98748e11cf38534c814f11da4eaa863, type: 3}
   _proKeysPrefab: {fileID: 7381119128095886790, guid: 52322b4e39d4f9349a65c60a07fc1b3a, type: 3}
   _fiveLaneKeysPrefab: {fileID: 7381119128095886790, guid: 6117371a3e2df654494387fa6a3fd64a, type: 3}
-  _proGuitarPrefab: {fileID: 0}
+  _proGuitarPrefab: {fileID: 7381119128095886790, guid: 270202f4e2e948b79814fc26956827cf, type: 3}
   IsSeekingReplay: 0
   _trackViewManager: {fileID: 1330928978}
   _replayController: {fileID: 922548498}
