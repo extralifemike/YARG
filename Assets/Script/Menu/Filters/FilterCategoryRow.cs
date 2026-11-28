@@ -1,4 +1,4 @@
-﻿using TMPro;
+using TMPro;
 using UnityEngine;
 using System;
 using UnityEngine.EventSystems;
@@ -106,7 +106,8 @@ namespace YARG.Menu.Filters
         Charter,
         Intensity,
         Length,
-        VocalistGender
+        VocalistGender,
+        RealGuitar
     }
 }
 

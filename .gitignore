@@ -153,3 +153,4 @@ qodana.yaml
 __pycache__/
 *.py[cod]
 *$py.class
+/_removed-cdlc/

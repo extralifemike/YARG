@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -151,7 +151,17 @@ namespace YARG.Song
         {
             if (!GlobalVariables.OfflineMode)
             {
-                await DownloadSources();
+                // With a copy already downloaded, start right away from it and check for updates in the
+                // background (used from the next launch): a slow or blocked connection used to hold the loading
+                // screen for up to half a minute
+                if (Directory.Exists(Path.Combine(SourcesFolder, SOURCE_REPO_FOLDER)))
+                {
+                    DownloadSources().Forget();
+                }
+                else
+                {
+                    await DownloadSources();
+                }
             }
 
             ReadSources();
@@ -233,6 +243,7 @@ namespace YARG.Song
                 string zipPath = Path.Combine(SourcesFolder, "update.zip");
                 using (var request = UnityWebRequest.Get(SOURCE_ZIP_URL))
                 {
+                    request.timeout = 30; // never hold the loading screen on a stalled download
                     await request.SendWebRequest();
                     if (request.result == UnityWebRequest.Result.Success)
                     {

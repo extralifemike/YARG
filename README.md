@@ -1,3 +1,6 @@
+> [!NOTE]
+> **This is YARG Real Guitar**, an unofficial fork that adds Rocksmith-style play on a real guitar or bass. See **[REAL-GUITAR.md](REAL-GUITAR.md)** for what it adds, how to set it up and the to-do list. The original YARG README follows.
+
 <p align="center">
   <picture>
     <img alt="YARG Gameplay" src="./Images/Banner.png" width="100%">

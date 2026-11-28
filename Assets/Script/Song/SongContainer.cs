@@ -42,6 +42,8 @@ namespace YARG.Song
         Score,
         Playable,
         Random,
+        /// <summary>Groups songs by which real guitar parts (Lead, Rhythm, Bass) they have.</summary>
+        RealGuitar,
 
         Instrument,
         FiveFretGuitar,
@@ -118,6 +120,7 @@ namespace YARG.Song
         private static Dictionary<Instrument, SongCategory[]> _sortInstruments = new();
         private static SongCategory[] _sortAggregateDrums = Array.Empty<SongCategory>();
         private static SongCategory[] _sortFreeHarmony = Array.Empty<SongCategory>();
+        private static SongCategory[] _sortRealGuitar = Array.Empty<SongCategory>();
 
         private static SongCategory[] _playables = null;
         private static SongCategory[] _sortStars = Array.Empty<SongCategory>();
@@ -341,6 +344,7 @@ namespace YARG.Song
                     SortAttribute.Harmony        => _sortInstruments[Instrument.Harmony],
                     SortAttribute.Band           => _sortInstruments[Instrument.Band],
                     SortAttribute.FreeHarmony    => _sortFreeHarmony,
+                    SortAttribute.RealGuitar     => _sortRealGuitar,
                     _                            => null
                 };
             }
@@ -671,6 +675,50 @@ namespace YARG.Song
             _starsCacheUsesBandScores = useBandScores;
             _starsCacheValid = true;
             return _sortStars;
+        }
+
+        /// <summary>
+        /// Songs grouped by the real guitar parts they have (linked Rocksmith CDLC or native pro guitar charts):
+        /// Lead (22-fret pro guitar), Rhythm (17-fret pro guitar) and Bass (22-fret pro bass). Songs with all
+        /// three come first; songs with none go last.
+        /// </summary>
+        private static SongCategory[] BuildRealGuitarSort()
+        {
+            var groups = new SortedDictionary<int, List<SongEntry>>();
+            foreach (var song in _songs)
+            {
+                bool lead = song.HasInstrument(Instrument.ProGuitar_22Fret);
+                bool rhythm = song.HasInstrument(Instrument.ProGuitar_17Fret);
+                bool bass = song.HasInstrument(Instrument.ProBass_22Fret);
+
+                // More parts first; lead before rhythm before bass
+                int parts = (lead ? 1 : 0) + (rhythm ? 1 : 0) + (bass ? 1 : 0);
+                int key = (3 - parts) * 8 + (lead ? 0 : 4) + (rhythm ? 0 : 2) + (bass ? 0 : 1);
+                if (!groups.TryGetValue(key, out var list))
+                {
+                    groups.Add(key, list = new List<SongEntry>());
+                }
+                list.Add(song);
+            }
+
+            var categories = new List<SongCategory>(groups.Count);
+            foreach (var group in groups)
+            {
+                int key = group.Key;
+                var songs = group.Value;
+                songs.Sort((a, b) => string.Compare(a.Name.SortStr, b.Name.SortStr, StringComparison.Ordinal));
+
+                bool lead = (key & 4) == 0, rhythm = (key & 2) == 0, bass = (key & 1) == 0;
+                var names = new List<string>(3);
+                if (lead) names.Add("Lead");
+                if (rhythm) names.Add("Rhythm");
+                if (bass) names.Add("Bass");
+
+                string label = names.Count == 0 ? "No Real Guitar"
+                    : "Real Guitar: " + string.Join(" + ", names);
+                categories.Add(new SongCategory(label, songs.ToArray(), label));
+            }
+            return categories.ToArray();
         }
 
         private static SongCategory[] BuildFreeHarmonySort()
@@ -1083,6 +1131,7 @@ namespace YARG.Song
             _sortAggregateDrums = new SongCategory[
                 _sortedSongs.AggregateDrums.Count + (noAggregateDrumsPart.Count > 0 ? 1 : 0)];
             _sortFreeHarmony = BuildFreeHarmonySort();
+            _sortRealGuitar = BuildRealGuitarSort();
             {
                 int index = 0;
                 AddIntensityCategories(_sortAggregateDrums, ref index, _sortedSongs.AggregateDrums);

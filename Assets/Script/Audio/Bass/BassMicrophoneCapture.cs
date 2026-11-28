@@ -45,6 +45,8 @@ namespace YARG.Audio.BASS
         }
 
         public int SampleRate { get; }
+        /// <summary>The BASS recording device, for listeners that make their own recording of it.</summary>
+        internal int DeviceId => _deviceId;
         public int Channels   { get; }
         public int ReadHandle => _microphoneHandle;
 

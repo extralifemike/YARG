@@ -320,7 +320,11 @@ namespace YARG.Menu.MusicLibrary
             }
 
             SortAttribute nextSort;
-            if (SettingsManager.Settings.LibrarySort >= SortAttribute.Random)
+            if (SettingsManager.Settings.LibrarySort == SortAttribute.Random)
+            {
+                nextSort = SortAttribute.RealGuitar;
+            }
+            else if (SettingsManager.Settings.LibrarySort >= SortAttribute.Random)
             {
                 nextSort = SortAttribute.Name;
             }

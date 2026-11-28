@@ -240,6 +240,15 @@ namespace YARG.Gameplay.Player
         protected Pool EffectPool;
 
         public float ZeroFadePosition { get; private set; }
+
+        /// <summary>Instruments that need a longer highway than the profile's setting can stretch it.</summary>
+        protected virtual float HighwayLengthScale => 1f;
+
+        /// <summary>The camera preset for this track. Instruments with their own highway layout can override it.</summary>
+        protected virtual YARG.Core.Game.CameraPreset GetCameraPreset() => Player.CameraPreset;
+
+        /// <summary>The camera preset actually used for this track (see <see cref="GetCameraPreset"/>).</summary>
+        public YARG.Core.Game.CameraPreset ActiveCameraPreset => GetCameraPreset();
         public float FadeSize         { get; private set; }
 
         [field: Header("Star Power Trim Effect")]
@@ -279,8 +288,8 @@ namespace YARG.Gameplay.Player
             IndicatorStripes.Initialize(preset);
 
             // Set fade information and highway length
-            ZeroFadePosition = DEFAULT_ZERO_FADE_POS * Player.Profile.HighwayLength;
-            FadeSize = Player.CameraPreset.FadeLength;
+            ZeroFadePosition = DEFAULT_ZERO_FADE_POS * Player.Profile.HighwayLength * HighwayLengthScale;
+            FadeSize = ActiveCameraPreset.FadeLength;
 
             _spawnAheadDelay = GameManager.IsPractice ? SettingsManager.Settings.PracticeRestartDelay.Value : 2;
             if (player.Profile.HighwayLength > 1)
@@ -541,7 +550,7 @@ namespace YARG.Gameplay.Player
         protected virtual void FinishInitialization()
         {
             TrackMaterial.Initialize(Player.HighwayPreset);
-            CameraPositioner.Initialize(Player.CameraPreset);
+            CameraPositioner.Initialize(GetCameraPreset());
             FinalizeTrackEffects();
 
             GameManager.EngineManager.OnPlayerFailed += OnPlayerFailed;

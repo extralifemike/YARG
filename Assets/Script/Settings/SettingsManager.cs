@@ -152,6 +152,9 @@ namespace YARG.Settings
 
                 new HeaderMetadata("Input"),
                 nameof(Settings.MicrophoneSensitivity),
+                nameof(Settings.RealGuitarExclusive),
+                nameof(Settings.RealGuitarHearGuitar),
+                nameof(Settings.RealGuitarVolume),
 
                 new HeaderMetadata("Gameplay"),
                 nameof(Settings.MuteOnMiss),

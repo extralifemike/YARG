@@ -284,7 +284,7 @@ namespace YARG.Gameplay.Visuals
             // This effectively disables rendering it but keeps components active
             var cameraData = trackPlayer.TrackCamera.GetUniversalAdditionalCameraData();
             cameraData.renderType = CameraRenderType.Overlay;
-            AddPlayerParams(trackPlayer.transform.position, trackPlayer.TrackCamera, trackPlayer.Player.CameraPreset.CurveFactor, trackPlayer.ZeroFadePosition, trackPlayer.FadeSize, trackPlayer.Player.CameraPreset.Rotation);
+            AddPlayerParams(trackPlayer.transform.position, trackPlayer.TrackCamera, trackPlayer.ActiveCameraPreset.CurveFactor, trackPlayer.ZeroFadePosition, trackPlayer.FadeSize, trackPlayer.ActiveCameraPreset.Rotation);
         }
 
         public void AddVocalTrack(VocalTrack vocalTrack, int highwayIndex)

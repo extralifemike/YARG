@@ -223,7 +223,7 @@ namespace YARG.Audio.BASS.Wasapi
     internal static class BassWasapiMicManagerExtensions
     {
         public static bool IsUsableInput(this WasapiDeviceInfo info) =>
-            info.IsEnabled && info.IsInput && !info.IsLoopback;
+            info.IsEnabled && info.IsInput && !info.IsLoopback && !RealToneCable.IsCable(info.Name);
 
         public static string GetInputDisplayName(this WasapiDeviceInfo info) =>
             $"{BassWasapiOutput.DEVICE_PREFIX}{info.Name}";

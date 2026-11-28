@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using YARG.Assets.Script.Gameplay.Player;
 using YARG.Gameplay.Player;
 
@@ -49,6 +49,10 @@ namespace YARG.Gameplay.Visuals
         private float _currentStartZ;
 
         private Color? _secondaryColor = null;
+
+        /// <summary>Emission multiplier while waiting to be played (1 is the usual flat look; 3 matches held).</summary>
+        [System.NonSerialized]
+        public float WaitingGlow = 1f;
 
         private void Awake()
         {
@@ -167,6 +171,34 @@ namespace YARG.Gameplay.Visuals
             _uvs = new Vector2[totalVertices];
         }
 
+        // Optional bends in the line (a slide): x offsets at z positions along it, in order. Null = straight.
+        private float[] _pathZ;
+        private float[] _pathX;
+        private bool _pathTopology;
+
+        /// <summary>
+        /// Bends the line through these points (z along the line, x sideways), for a slide. Pass null to
+        /// straighten it. Takes effect at once; doesn't reset how much has been played.
+        /// </summary>
+        public void SetPath(float[] z, float[] x)
+        {
+            if (z == null || x == null || z.Length < 2 || z.Length != x.Length)
+            {
+                if (_pathZ == null)
+                {
+                    return;
+                }
+                _pathZ = null;
+                _pathX = null;
+            }
+            else
+            {
+                _pathZ = z;
+                _pathX = x;
+            }
+            UpdateMeshGeometry();
+        }
+
         public void Initialize(float len)
         {
             _currentLength = len;
@@ -193,7 +225,7 @@ namespace YARG.Gameplay.Visuals
             {
                 case SustainState.Waiting:
                     _materialInstance.color = color;
-                    _materialInstance.SetColor(EmissionColor, color);
+                    _materialInstance.SetColor(EmissionColor, color * WaitingGlow);
                     _materialInstance.SetInt(IsActive, 0);
                     break;
                 case SustainState.Hitting:
@@ -275,6 +307,19 @@ namespace YARG.Gameplay.Visuals
         {
             if (_sustainMesh == null) return;
 
+            if (_pathZ != null)
+            {
+                UpdatePathGeometry();
+                return;
+            }
+            if (_pathTopology)
+            {
+                // Back to a straight line: rebuild the plain mesh
+                _pathTopology = false;
+                DestroyImmediate(_sustainMesh);
+                CreateSustainMesh();
+            }
+
             // Ensure subdivisions is at least 1
             int subdivisions = Mathf.Max(1, _subdivisions);
             EnsureMeshBuffers(subdivisions);
@@ -306,6 +351,85 @@ namespace YARG.Gameplay.Visuals
             _sustainMesh.uv = _uvs;
             _sustainMesh.RecalculateNormals();
             _sustainMesh.RecalculateBounds();
+        }
+
+        private void UpdatePathGeometry()
+        {
+            // The points still ahead of the strike line, from the (possibly cut) start to the end
+            var points = new System.Collections.Generic.List<Vector2>(_pathZ.Length + 2);
+            points.Add(new Vector2(PathX(_currentStartZ), _currentStartZ));
+            for (int i = 0; i < _pathZ.Length; i++)
+            {
+                if (_pathZ[i] > _currentStartZ + 0.0005f && _pathZ[i] < _currentLength - 0.0005f)
+                {
+                    points.Add(new Vector2(_pathX[i], _pathZ[i]));
+                }
+            }
+            points.Add(new Vector2(PathX(_currentLength), Mathf.Max(_currentLength, _currentStartZ + 0.0001f)));
+
+            int count = points.Count;
+            var vertices = new Vector3[count * 2];
+            var normals = new Vector3[count * 2];
+            var uvs = new Vector2[count * 2];
+            var triangles = new int[(count - 1) * 6];
+            float halfWidth = _sustainWidth * 0.5f;
+
+            for (int i = 0; i < count; i++)
+            {
+                // Sideways is across the line's direction here, so slanted parts keep their width
+                var before = points[Mathf.Max(0, i - 1)];
+                var after = points[Mathf.Min(count - 1, i + 1)];
+                var direction = after - before;
+                direction = direction.sqrMagnitude > 1e-10f ? direction.normalized : Vector2.up;
+                var left = new Vector2(-direction.y, direction.x) * halfWidth;
+
+                float y = i == count - 1 ? 0.01f : 0f;
+                var p = points[i];
+                vertices[i * 2] = new Vector3(p.x + left.x, y, p.y + left.y);
+                vertices[i * 2 + 1] = new Vector3(p.x - left.x, y, p.y - left.y);
+                normals[i * 2] = Vector3.up;
+                normals[i * 2 + 1] = Vector3.up;
+                float u = _currentLength - p.y;
+                uvs[i * 2] = new Vector2(u, 1f);
+                uvs[i * 2 + 1] = new Vector2(u, 0f);
+            }
+
+            for (int i = 0; i < count - 1; i++)
+            {
+                int l = i * 2, r = i * 2 + 1, nextL = l + 2, nextR = r + 2;
+                int t = i * 6;
+                triangles[t] = l;
+                triangles[t + 1] = nextL;
+                triangles[t + 2] = r;
+                triangles[t + 3] = r;
+                triangles[t + 4] = nextL;
+                triangles[t + 5] = nextR;
+            }
+
+            _pathTopology = true;
+            _sustainMesh.Clear();
+            _sustainMesh.vertices = vertices;
+            _sustainMesh.normals = normals;
+            _sustainMesh.uv = uvs;
+            _sustainMesh.triangles = triangles;
+            _sustainMesh.RecalculateBounds();
+        }
+
+        /// <summary>The path's sideways offset at <paramref name="z"/> (straight interpolation between points).</summary>
+        private float PathX(float z)
+        {
+            if (z <= _pathZ[0]) return _pathX[0];
+            for (int i = 1; i < _pathZ.Length; i++)
+            {
+                if (z <= _pathZ[i])
+                {
+                    float span = _pathZ[i] - _pathZ[i - 1];
+                    return span > 1e-6f
+                        ? Mathf.Lerp(_pathX[i - 1], _pathX[i], (z - _pathZ[i - 1]) / span)
+                        : _pathX[i];
+                }
+            }
+            return _pathX[_pathX.Length - 1];
         }
 
         private void OnDestroy()

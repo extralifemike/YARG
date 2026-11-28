@@ -43,6 +43,41 @@ namespace YARG.Audio.BASS
 
         public void ReleaseRecordingChannel(int handle) => _source.ReleaseRecordingChannel(handle);
 
+        // Raw samples for listeners other than the vocal pitch tracker (a real guitar played into this input).
+        // Only read them while IsRecordingOutput is false: the vocal analyser stays idle then.
+
+        /// <summary>
+        /// The recording device and channel behind this input, for a listener that records it directly (its own
+        /// low-latency recording, independent of monitoring and the vocal analyser). False for ASIO inputs.
+        /// </summary>
+        public bool TryGetRecordDevice(out int deviceId, out int channel, out int channels)
+        {
+            if (_source is BassSharedMicSource shared)
+            {
+                deviceId = shared.DeviceId;
+                channel = shared.Channel;
+                channels = shared.CaptureChannels;
+                return true;
+            }
+
+            deviceId = channel = channels = 0;
+            return false;
+        }
+
+        /// <summary>Sample rate of <see cref="ReadRaw"/>.</summary>
+        public int RawSampleRate => _source.SampleRate;
+
+        public bool RawIsValid => _source.IsValid;
+
+        /// <summary>Reads the newest mono samples; returns how many, or a negative number on failure.</summary>
+        public int ReadRaw(Span<float> destination) => _source.Read(destination);
+
+        /// <summary>Bytes of audio waiting to be read.</summary>
+        public int GetRawBacklogBytes() => _source.GetBacklogBytes();
+
+        /// <summary>Drops waiting audio so the next read is live.</summary>
+        public bool ResetRawToLive() => _source.ResetToLive();
+
         private BassMicAnalyzer CreateAnalyzer() =>
             new(_source, () => IsRecordingOutput, () => InputManager.CurrentInputTime);
 

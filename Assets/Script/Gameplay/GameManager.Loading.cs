@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using Cysharp.Threading.Tasks;
@@ -306,6 +306,9 @@ namespace YARG.Gameplay
             enabled = true;
             IsSongStarted = true;
             _songStarted?.Invoke();
+
+            // Real guitar and bass: tune up (and prove the guitar is heard) before the song gets going
+            YARG.Gameplay.HUD.RealGuitarTuner.ShowIfNeeded(this, _players);
         }
 
         private void ApplySampleNormalization()

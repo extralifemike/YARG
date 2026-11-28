@@ -1,4 +1,4 @@
-﻿using Cysharp.Threading.Tasks;
+using Cysharp.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
@@ -224,7 +224,16 @@ namespace YARG.Song
         {
             if (!GlobalVariables.OfflineMode)
             {
-                await _downloadGenreMappings();
+                // With a copy already downloaded, start right away from it and check for updates in the
+                // background (used from the next launch)
+                if (Directory.Exists(Path.Combine(GenresFolder, GENRE_REPO_FOLDER)))
+                {
+                    _downloadGenreMappings().Forget();
+                }
+                else
+                {
+                    await _downloadGenreMappings();
+                }
             }
 
             _readGenreMappings();

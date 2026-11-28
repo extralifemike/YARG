@@ -1,0 +1,918 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using YARG.Core.Chart;
+using YARG.Gameplay.Player;
+
+namespace YARG.Gameplay.Visuals
+{
+    /// <summary>
+    /// The Rocksmith-style neck for pro guitar: strings across the strike line, frets along the width, and a
+    /// window of a few frets that follows where the upcoming notes are played.
+    /// </summary>
+    /// <remarks>
+    /// Coordinates are the player's local space. Frets are measured in "fret positions": fret n spans
+    /// [n - 1, n], so the nut is at 0. Only <see cref="VisibleFrets"/> frets fit across the highway at a time;
+    /// the window pans (and briefly widens for wide chords) as the hand moves.
+    /// </remarks>
+    public class ProGuitarNeck : MonoBehaviour
+    {
+        public const int MAX_FRET = 24;
+
+        /// <summary>World width the visible frets are spread over.</summary>
+        public const float WINDOW_WIDTH = TrackPlayer.TRACK_WIDTH;
+
+        /// <summary>Height of the lowest-drawn string above the board, and the gap between strings.</summary>
+        public const float STRING_BASE = 0.06f;
+        public const float STRING_GAP = 0.16f;
+
+        /// <summary>How far ahead (seconds) notes are looked at to decide where the hand should be.</summary>
+        private const float HAND_LOOK_AHEAD = 1.5f;
+
+        /// <summary>Space (in frets) kept between the notes and the window's edges.</summary>
+        private const float HAND_MARGIN = 0.35f;
+
+        /// <summary>
+        /// The window glides to the hand (eased in and out) so it arrives a little before the notes that need it:
+        /// it takes about this share of the time left, between the shortest and longest glide below.
+        /// </summary>
+        private const float GLIDE_SHARE = 0.35f;
+        private const float GLIDE_SHORTEST = 0.06f;
+        private const float GLIDE_LONGEST = 0.3f;
+
+        // Rocksmith string colors, low E to high E
+        private static readonly Color[] StringColors =
+        {
+            new Color32(0xE8, 0x41, 0x4B, 0xFF), // E  red
+            new Color32(0xF2, 0xC2, 0x30, 0xFF), // A  yellow
+            new Color32(0x3D, 0x8F, 0xF2, 0xFF), // D  blue
+            new Color32(0xF2, 0x8A, 0x2E, 0xFF), // G  orange
+            new Color32(0x3F, 0xBF, 0x5F, 0xFF), // B  green
+            new Color32(0xA8, 0x65, 0xF0, 0xFF), // e  purple
+        };
+
+        private static readonly Color HandNumberColor = new(1f, 0.78f, 0.25f, 1f);
+        private static readonly Color OtherNumberColor = new(0.45f, 0.85f, 0.85f, 0.85f);
+        private const float FRET_NUMBER_SIZE = 1.9f; // was 1.2
+
+        private static readonly int[] InlayFrets = { 3, 5, 7, 9, 12, 15, 17, 19, 21, 24 };
+
+        /// <summary>Frets shown across the highway (the window widens if a chord needs more).</summary>
+        public int VisibleFrets = 6;
+
+        /// <summary>Rocksmith's default draws the low E string on top; tab readers often prefer it at the bottom.</summary>
+        public bool LowStringOnTop = true;
+
+        /// <summary>Lefty flip: frets run right to left.</summary>
+        public bool Mirrored;
+
+        private ProGuitarPlayer _player;
+        private int _stringCount;
+        private float _centre = 3f;
+        private float _span = 6f;
+        private float _targetCentre = 3f;
+        private float _handLow = 0f;
+        private float _handHigh = 4f;
+        private float _targetHandLow = 0f;
+        private float _targetHandHigh = 4f;
+        private float _targetSpan = 6f;
+        private double _arriveBy;
+        private float _centreSpeed, _spanSpeed, _lowSpeed, _highSpeed;
+
+        private readonly Dictionary<Color32, Material> _materials = new();
+        private Shader _shader;
+
+        private Transform[] _strings;
+        private Transform[] _fretWires;
+        private Transform[] _laneLines;
+        private TextMeshPro[] _fretNumbers;
+        private Transform[] _inlays;
+        private Transform _handHighlight;
+        private MeshRenderer[] _laneRenderers;
+
+        // Rocksmith-style: the hand's lanes are a lit blue road with bright edges, everything else faint
+        private static readonly Color HandLaneColor = new(0.35f, 0.85f, 1f, 0.9f);
+        private static readonly Color OtherLaneColor = new(0.3f, 0.7f, 0.85f, 0.16f);
+        private static readonly Color HandWireColor = new(0.85f, 0.66f, 0.32f, 0.9f);
+        private static readonly Color OtherWireColor = new(0.55f, 0.5f, 0.42f, 0.3f);
+        private MeshRenderer[] _wireRenderers;
+
+        // Hit feedback
+        private const float FLASH_TIME = 0.28f;
+        private const float STRING_GLOW_TIME = 0.35f;
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+        private class Flash
+        {
+            public Transform Box;
+            public MeshRenderer Renderer;
+            public float Age;
+            public int String;
+            public int Fret;
+            public bool Active;
+        }
+
+        private readonly List<Flash> _flashes = new();
+
+        // Rocksmith-style guides: an outline on the strings where each upcoming note will be played, and the
+        // string about to be played lighting up as its note approaches
+        private const float OUTLINE_LOOK_AHEAD = 1.4f;
+        private const float STRING_CUE_LOOK_AHEAD = 0.7f;
+        private const int MAX_OUTLINES = 24;
+        private const float OUTLINE_THICKNESS = 0.007f;
+
+        private class Outline
+        {
+            public Transform[] Sides;
+            public MeshRenderer[] Renderers;
+            // Fills the outline in as its note arrives, solid at the moment to play (Rocksmith style)
+            public Transform Fill;
+            public MeshRenderer FillRenderer;
+        }
+
+        private readonly List<Outline> _outlines = new();
+        private readonly List<ProGuitarNote> _upcoming = new();
+        private float[] _stringCue;
+
+        // Frets with notes coming up: their lane on the board lights up and their number below the strings
+        // brightens, so a note's fret reads from the board (Rocksmith style) instead of from a number on the note
+        private readonly float[] _fretCue = new float[MAX_FRET + 1];
+        private readonly Color[] _fretCueColor = new Color[MAX_FRET + 1];
+        private Transform[] _fretCueLanes;
+        private MeshRenderer[] _fretCueRenderers;
+        private MeshRenderer[] _stringRenderers;
+        private float[] _stringGlow;
+        private int[] _stringHeld;
+        private MaterialPropertyBlock _block;
+
+        public float FretWidth => WINDOW_WIDTH / _span;
+
+        /// <summary>Lowest and highest fret position currently in the hand window.</summary>
+        public float HandLow => _handLow;
+        public float HandHigh => _handHigh;
+
+        public float StrikeZ => TrackPlayer.STRIKE_LINE_POS;
+        public float FarZ => _player != null ? _player.ZeroFadePosition : 3f;
+
+        public float TopStringY => STRING_BASE + (_stringCount - 1) * STRING_GAP;
+
+        public void Initialize(ProGuitarPlayer player, int stringCount)
+        {
+            _player = player;
+            _stringCount = stringCount;
+            // Must use YARG's highway transform, since every highway is drawn through one shared camera
+            // Loaded from a Resources folder so it's packed into builds: Shader.Find only sees shaders a build
+            // already includes, and nothing else references this one
+            _shader = Resources.Load<Shader>("RealGuitarNeck");
+            if (_shader == null)
+            {
+                _shader = Shader.Find("YARG/Real Guitar Neck");
+            }
+            if (_shader == null)
+            {
+                YARG.Core.Logging.YargLogger.LogError("Pro guitar neck shader not found; the neck will not draw correctly.");
+                _shader = Shader.Find("Sprites/Default");
+            }
+
+            _block = new MaterialPropertyBlock();
+            _stringGlow = new float[_stringCount];
+            _stringHeld = new int[_stringCount];
+            _stringCue = new float[_stringCount];
+
+            BuildStrings();
+            BuildFrets();
+            BuildHandHighlight();
+
+            _fretCueLanes = new Transform[MAX_FRET + 1];
+            _fretCueRenderers = new MeshRenderer[MAX_FRET + 1];
+            for (int f = 1; f <= MAX_FRET; f++)
+            {
+                _fretCueLanes[f] = CreateBox($"Fret Cue {f}", transform, Color.white);
+                _fretCueRenderers[f] = _fretCueLanes[f].GetComponent<MeshRenderer>();
+                _fretCueLanes[f].gameObject.SetActive(false);
+            }
+
+            SnapToHand();
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Mapping
+
+        /// <summary>X of a fret position (fret n's right-hand fret wire is at n).</summary>
+        public float FretToX(float fretPosition) => (fretPosition - _centre) * FretWidth * (Mirrored ? -1f : 1f);
+
+        /// <summary>X of the middle of a fret, where its notes sit.</summary>
+        public float NoteX(int fret) => FretToX(fret - 0.5f);
+
+        public float StringY(int stringIndex)
+        {
+            int rank = LowStringOnTop ? _stringCount - 1 - stringIndex : stringIndex;
+            return STRING_BASE + rank * STRING_GAP;
+        }
+
+        public Color StringColor(int stringIndex) => StringColors[Mathf.Clamp(stringIndex, 0, StringColors.Length - 1)];
+
+        // ------------------------------------------------------------------------------------------------
+        // Following the hand
+
+        public void SnapToHand()
+        {
+            UpdateTarget();
+            _centre = _targetCentre;
+            _span = _targetSpan;
+            _handLow = _targetHandLow;
+            _handHigh = _targetHandHigh;
+            Layout();
+        }
+
+        private void LateUpdate()
+        {
+            if (_player == null)
+            {
+                return;
+            }
+
+            UpdateTarget();
+
+            // Starts as soon as the target changes (the last notes have passed and nothing is still ringing), and
+            // eases in and out, arriving before the next notes
+            float timeLeft = (float) (_arriveBy - _player.VisualTime);
+            float glide = Mathf.Clamp(timeLeft * GLIDE_SHARE, GLIDE_SHORTEST, GLIDE_LONGEST);
+            _centre = Mathf.SmoothDamp(_centre, _targetCentre, ref _centreSpeed, glide);
+            _span = Mathf.SmoothDamp(_span, _targetSpan, ref _spanSpeed, glide);
+            _handLow = Mathf.SmoothDamp(_handLow, _targetHandLow, ref _lowSpeed, glide);
+            _handHigh = Mathf.SmoothDamp(_handHigh, _targetHandHigh, ref _highSpeed, glide);
+
+            Layout();
+            UpdateGuides();
+            UpdateHitFeedback(Time.deltaTime);
+        }
+
+        private Outline GetOutline(int index)
+        {
+            while (_outlines.Count <= index)
+            {
+                var outline = new Outline { Sides = new Transform[4], Renderers = new MeshRenderer[4] };
+                for (int i = 0; i < 4; i++)
+                {
+                    outline.Sides[i] = CreateBox("Target Outline", transform, Color.white);
+                    outline.Renderers[i] = outline.Sides[i].GetComponent<MeshRenderer>();
+                }
+                outline.Fill = CreateBox("Target Fill", transform, Color.white);
+                outline.FillRenderer = outline.Fill.GetComponent<MeshRenderer>();
+                _outlines.Add(outline);
+            }
+            return _outlines[index];
+        }
+
+        private void UpdateGuides()
+        {
+            for (int s = 0; s < _stringCount; s++)
+            {
+                _stringCue[s] = 0f;
+            }
+            for (int f = 0; f <= MAX_FRET; f++)
+            {
+                _fretCue[f] = 0f;
+            }
+
+            double now = _player.VisualTime;
+            _player.GetUpcomingNotes(now, now + OUTLINE_LOOK_AHEAD, _upcoming);
+
+            int used = 0;
+            foreach (var note in _upcoming)
+            {
+                float timeUntil = (float) (note.Time - now);
+                float approach = 1f - Mathf.Clamp01(timeUntil / OUTLINE_LOOK_AHEAD); // 0 far, 1 at the strings
+
+                if (timeUntil < STRING_CUE_LOOK_AHEAD && note.String >= 0 && note.String < _stringCount)
+                {
+                    float cue = 1f - Mathf.Clamp01(timeUntil / STRING_CUE_LOOK_AHEAD);
+                    _stringCue[note.String] = Mathf.Max(_stringCue[note.String], cue);
+                }
+
+                if (note.Fret > 0 && note.Fret <= MAX_FRET && approach > _fretCue[note.Fret])
+                {
+                    _fretCue[note.Fret] = approach;
+                    _fretCueColor[note.Fret] = StringColor(note.String);
+                }
+
+                if (used >= MAX_OUTLINES)
+                {
+                    continue;
+                }
+
+                float x, width;
+                if (note.Fret > 0)
+                {
+                    x = NoteX(note.Fret);
+                    width = FretWidth * 0.8f;
+                }
+                else
+                {
+                    float low = Mathf.Max(0f, HandLow) + 0.1f, high = HandHigh - 0.1f;
+                    x = (FretToX(low) + FretToX(high)) / 2f;
+                    width = (high - low) * FretWidth;
+                }
+
+                var outline = GetOutline(used++);
+                float y = StringY(note.String);
+                const float height = 0.12f; // tall enough to read at a glance
+                float z = StrikeZ - 0.005f;
+
+                SetOutlineSide(outline, 0, new Vector3(x, y + height / 2f, z), new Vector3(width, OUTLINE_THICKNESS, OUTLINE_THICKNESS));
+                SetOutlineSide(outline, 1, new Vector3(x, y - height / 2f, z), new Vector3(width, OUTLINE_THICKNESS, OUTLINE_THICKNESS));
+                SetOutlineSide(outline, 2, new Vector3(x - width / 2f, y, z), new Vector3(OUTLINE_THICKNESS, height, OUTLINE_THICKNESS));
+                SetOutlineSide(outline, 3, new Vector3(x + width / 2f, y, z), new Vector3(OUTLINE_THICKNESS, height, OUTLINE_THICKNESS));
+
+                var color = StringColor(note.String);
+                color.a = 0.15f + 0.75f * approach * approach;
+                foreach (var renderer in outline.Renderers)
+                {
+                    SetColor(renderer, color);
+                }
+
+                // The inside fills in from the middle as the note comes down, completely at the moment to play
+                float fill = approach * approach;
+                outline.Fill.gameObject.SetActive(fill > 0.02f);
+                outline.Fill.localScale = new Vector3(width * fill, height * fill, 0.001f);
+                outline.Fill.localPosition = new Vector3(x, y, z + 0.002f);
+                var fillColor = StringColor(note.String);
+                fillColor.a = 0.25f + 0.55f * fill;
+                SetColor(outline.FillRenderer, fillColor);
+            }
+
+            ApplyFretCues();
+
+            for (int i = used; i < _outlines.Count; i++)
+            {
+                foreach (var side in _outlines[i].Sides)
+                {
+                    side.gameObject.SetActive(false);
+                }
+                _outlines[i].Fill.gameObject.SetActive(false);
+            }
+        }
+
+        private void ApplyFretCues()
+        {
+            // The number of each fret about to be played grows and brightens
+            for (int f = 1; f <= MAX_FRET; f++)
+            {
+                float cue = _fretCue[f];
+                _fretCueLanes[f].gameObject.SetActive(false);
+
+                var number = _fretNumbers[f];
+                if (number != null && number.gameObject.activeSelf && cue > 0f)
+                {
+                    number.color = Color.Lerp(number.color, Color.white, 0.5f * cue);
+                    float scale = Mathf.Clamp(FretWidth / 0.33f, 0.5f, 1.5f) * (1f + 0.5f * cue);
+                    number.transform.localScale = new Vector3(scale, scale, scale);
+                }
+            }
+        }
+
+        private static void SetOutlineSide(Outline outline, int index, Vector3 position, Vector3 scale)
+        {
+            var side = outline.Sides[index];
+            side.gameObject.SetActive(true);
+            side.localPosition = position;
+            side.localScale = scale;
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Hit feedback
+
+        /// <summary>Flashes where a note was played and lights up its string.</summary>
+        public void PlayHit(int stringIndex, int fret)
+        {
+            if (stringIndex < 0 || stringIndex >= _stringCount)
+            {
+                return;
+            }
+
+            _stringGlow[stringIndex] = 1f;
+
+            Flash flash = null;
+            foreach (var candidate in _flashes)
+            {
+                if (!candidate.Active)
+                {
+                    flash = candidate;
+                    break;
+                }
+            }
+
+            if (flash == null)
+            {
+                var box = CreateBox("Hit Flash", transform, Color.white);
+                flash = new Flash { Box = box, Renderer = box.GetComponent<MeshRenderer>() };
+                _flashes.Add(flash);
+            }
+
+            flash.Active = true;
+            flash.Age = 0f;
+            flash.String = stringIndex;
+            flash.Fret = fret;
+            flash.Box.gameObject.SetActive(true);
+        }
+
+        /// <summary>Keeps a string lit while a sustained note on it is held.</summary>
+        public void SetHeld(int stringIndex, bool held)
+        {
+            if (stringIndex < 0 || stringIndex >= _stringCount)
+            {
+                return;
+            }
+            _stringHeld[stringIndex] = Mathf.Max(0, _stringHeld[stringIndex] + (held ? 1 : -1));
+        }
+
+        public void ResetHitFeedback()
+        {
+            for (int s = 0; s < _stringCount; s++)
+            {
+                _stringGlow[s] = 0f;
+                _stringHeld[s] = 0;
+            }
+            foreach (var flash in _flashes)
+            {
+                flash.Active = false;
+                flash.Box.gameObject.SetActive(false);
+            }
+        }
+
+        private void SetColor(Renderer target, Color color)
+        {
+            _block.SetColor(ColorId, color);
+            target.SetPropertyBlock(_block);
+        }
+
+        private void UpdateHitFeedback(float deltaTime)
+        {
+            // Strings: brighten and thicken while glowing or held
+            for (int s = 0; s < _stringCount; s++)
+            {
+                if (_stringHeld[s] > 0)
+                {
+                    _stringGlow[s] = Mathf.Max(_stringGlow[s], 0.6f);
+                }
+                else
+                {
+                    _stringGlow[s] = Mathf.Max(0f, _stringGlow[s] - deltaTime / STRING_GLOW_TIME);
+                }
+
+                float glow = _stringGlow[s];
+                float cue = _stringCue[s];
+                // Strings with nothing coming up are dimmed so the ones to play stand out
+                var baseColor = StringColor(s) * Mathf.Lerp(0.55f, 1f, Mathf.Max(cue, glow));
+                var color = Color.Lerp(baseColor, Color.white, Mathf.Max(glow * 0.6f, cue * 0.25f));
+                // See-through, so notes landing on a string stay visible; strings about to be played are more solid
+                color.a = Mathf.Lerp(0.55f, 0.95f, Mathf.Max(cue, glow));
+                SetStringColor(s, color);
+
+                float thickness = StringThickness(s) * (1f + Mathf.Max(glow * 0.8f, cue * 0.4f));
+                var line = _strings[s];
+                line.localScale = new Vector3(line.localScale.x, thickness, 1f);
+                line.localPosition = new Vector3(0f, StringY(s), StrikeZ);
+            }
+
+            // Flashes: a burst at the note's fret that grows and fades
+            foreach (var flash in _flashes)
+            {
+                if (!flash.Active)
+                {
+                    continue;
+                }
+
+                flash.Age += deltaTime;
+                float t = flash.Age / FLASH_TIME;
+                if (t >= 1f)
+                {
+                    flash.Active = false;
+                    flash.Box.gameObject.SetActive(false);
+                    continue;
+                }
+
+                float width;
+                float x;
+                if (flash.Fret > 0)
+                {
+                    x = NoteX(flash.Fret);
+                    width = FretWidth * 0.8f;
+                }
+                else
+                {
+                    // Open string: flash across the hand window
+                    float low = Mathf.Max(0f, HandLow), high = HandHigh;
+                    x = (FretToX(low) + FretToX(high)) / 2f;
+                    width = (high - low) * FretWidth;
+                }
+
+                float grow = 1f + t * 0.6f;
+                flash.Box.localScale = new Vector3(width * grow, 0.07f * grow, 0.02f);
+                flash.Box.localPosition = new Vector3(x, StringY(flash.String), StrikeZ - 0.01f);
+
+                var color = Color.Lerp(Color.white, StringColor(flash.String), t);
+                color.a = 1f - t;
+                SetColor(flash.Renderer, color);
+            }
+        }
+
+        /// <summary>
+        /// The hand position comes from the chart's anchors (Rocksmith charts give one per note), or, for charts
+        /// without them, from the next notes. The view keeps the hand centred and widens only for notes that
+        /// reach outside it. Anchors change only between phrases, so the view moves rarely and smoothly.
+        /// </summary>
+        private void UpdateTarget()
+        {
+            double now = _player.VisualTime;
+
+            _arriveBy = now + 1.0; // nothing coming: drift gently
+            if (_player.TryGetHandPosition(now, HAND_LOOK_AHEAD, out int handFret, out int handWidth, out double arriveBy))
+            {
+                _arriveBy = arriveBy;
+                _targetHandLow = handFret - 1f;
+                _targetHandHigh = handFret - 1f + handWidth;
+            }
+
+            float handCentre = (_targetHandLow + _targetHandHigh) / 2f;
+            float low = _targetHandLow - HAND_MARGIN;
+            float high = _targetHandHigh + HAND_MARGIN;
+
+            // Notes outside the hand (stretches, slides) still have to be on screen
+            if (_player.TryGetUpcomingFretRange(now, now + HAND_LOOK_AHEAD, out int noteLow, out int noteHigh))
+            {
+                low = Mathf.Min(low, noteLow - 1f - HAND_MARGIN);
+                high = Mathf.Max(high, noteHigh + HAND_MARGIN);
+            }
+
+            // Never zoom: the number of frets on screen stays fixed so the highway doesn't distort. Centre on the
+            // hand, then slide just enough to fit notes outside it, if they fit at all.
+            _targetSpan = VisibleFrets;
+            float centre = handCentre;
+            float half = _targetSpan / 2f;
+            if (high - low <= _targetSpan)
+            {
+                if (low < centre - half) centre = low + half;
+                if (high > centre + half) centre = high - half;
+            }
+            _targetCentre = Mathf.Max(half, centre);
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Building
+
+        public Material GetMaterial(Color color)
+        {
+            Color32 key = color;
+            if (!_materials.TryGetValue(key, out var material))
+            {
+                material = new Material(_shader) { color = color };
+                _materials[key] = material;
+            }
+            return material;
+        }
+
+        /// <summary>A plain box with no collider, for strings, frets, notes and frames.</summary>
+        public Transform CreateBox(string name, Transform parent, Color color)
+        {
+            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = name;
+            Destroy(box.GetComponent<Collider>());
+            box.transform.SetParent(parent, false);
+            box.GetComponent<MeshFilter>().sharedMesh = GetWhiteCube(box.GetComponent<MeshFilter>().sharedMesh);
+            var renderer = box.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = GetMaterial(color);
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return box.transform;
+        }
+
+        private static Mesh _whiteCube;
+
+        /// <summary>
+        /// The built-in cube has no vertex colors, and the neck shader multiplies by them, which draws it black.
+        /// This copy has white vertex colors so the material color shows.
+        /// </summary>
+        private static Mesh GetWhiteCube(Mesh source)
+        {
+            if (_whiteCube == null)
+            {
+                _whiteCube = Instantiate(source);
+                _whiteCube.name = "Pro Guitar Cube";
+                var colors = new Color32[_whiteCube.vertexCount];
+                for (int i = 0; i < colors.Length; i++)
+                {
+                    colors[i] = new Color32(255, 255, 255, 255);
+                }
+                _whiteCube.colors32 = colors;
+            }
+            return _whiteCube;
+        }
+
+        public static TextMeshPro CreateText(string name, Transform parent, float fontSize, Color color)
+        {
+            var textObject = new GameObject(name);
+            textObject.transform.SetParent(parent, false);
+            var text = textObject.AddComponent<TextMeshPro>();
+            text.alignment = TextAlignmentOptions.Center;
+            text.fontStyle = FontStyles.Bold;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.rectTransform.sizeDelta = new Vector2(2f, 0.5f);
+            text.fontSize = fontSize;
+            text.color = color;
+            return text;
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Strings: a lit cylinder look (bright highlight, dark edges), with the spiral of winding on wound strings
+
+        /// <summary>Length of one turn of winding along a wound string, in world units.</summary>
+        private const float WINDING_PITCH = 0.028f;
+
+        private static Texture2D _plainStringTexture;
+        private static Texture2D _woundStringTexture;
+        private Mesh _stringMesh;
+        private MaterialPropertyBlock[] _stringBlocks;
+        private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+
+        /// <summary>Wound strings: the low three on guitar (E A D), all of them on bass.</summary>
+        private bool IsWound(int stringIndex) => _stringCount <= 5 || stringIndex <= 2;
+
+        /// <summary>Drawn thickness of each string, low strings thicker.</summary>
+        private float StringThickness(int stringIndex)
+        {
+            if (_stringCount <= 5)
+            {
+                return 0.03f - stringIndex * 0.003f;
+            }
+            float[] guitar = { 0.024f, 0.021f, 0.018f, 0.014f, 0.011f, 0.009f };
+            return guitar[Mathf.Clamp(stringIndex, 0, guitar.Length - 1)];
+        }
+
+        private static Texture2D MakeStringTexture(bool wound)
+        {
+            const int width = 32, height = 32;
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, true)
+            {
+                name = wound ? "Wound String" : "Plain String",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 4,
+            };
+            var pixels = new Color[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                float v = (y + 0.5f) / height;           // across the string, 0 bottom to 1 top
+                float across = v * 2f - 1f;               // -1..1
+                float round = Mathf.Sqrt(Mathf.Max(0f, 1f - across * across));
+                float shade = 0.35f + 0.65f * round;      // darker towards the edges, like a cylinder
+                float highlight = Mathf.Exp(-Mathf.Pow((v - 0.68f) / 0.09f, 2f)) * 0.55f;
+                float alpha = Mathf.Clamp01((1f - Mathf.Abs(across)) * 6f); // soft edges
+
+                for (int x = 0; x < width; x++)
+                {
+                    float u = (x + 0.5f) / width;
+                    float brightness = shade;
+                    if (wound)
+                    {
+                        // One slanted turn of winding per tile, dark at the gap between turns
+                        float phase = Mathf.Repeat(u + v * 0.35f, 1f);
+                        float gap = Mathf.SmoothStep(0f, 1f, Mathf.Abs(phase - 0.5f) * 2f);
+                        brightness *= Mathf.Lerp(1f, 0.45f, Mathf.Pow(gap, 3f));
+                    }
+                    float value = Mathf.Clamp01(brightness + highlight);
+                    pixels[y * width + x] = new Color(value, value, value, alpha);
+                }
+            }
+            texture.SetPixels(pixels);
+            texture.Apply(true, true);
+            return texture;
+        }
+
+        /// <summary>
+        /// A strip facing the player, one unit square, its U repeating along the length, fading out over the last
+        /// <paramref name="fade"/> of each end (so it doesn't run hard into the highways beside this one).
+        /// </summary>
+        private static Mesh MakeStringMesh(float uRepeats, float fade)
+        {
+            var mesh = new Mesh { name = "Guitar String" };
+            float[] xs = { -0.5f, -0.5f + fade, 0.5f - fade, 0.5f };
+            byte[] alpha = { 0, 255, 255, 0 };
+            var vertices = new Vector3[8];
+            var uv = new Vector2[8];
+            var colors = new Color32[8];
+            for (int i = 0; i < 4; i++)
+            {
+                float u = (xs[i] + 0.5f) * uRepeats;
+                vertices[i] = new Vector3(xs[i], -0.5f, 0f);
+                vertices[i + 4] = new Vector3(xs[i], 0.5f, 0f);
+                uv[i] = new Vector2(u, 0f);
+                uv[i + 4] = new Vector2(u, 1f);
+                colors[i] = colors[i + 4] = new Color32(255, 255, 255, alpha[i]);
+            }
+            mesh.vertices = vertices;
+            mesh.uv = uv;
+            mesh.colors32 = colors;
+            mesh.triangles = new[]
+            {
+                0, 4, 1, 4, 5, 1,
+                1, 5, 2, 5, 6, 2,
+                2, 6, 3, 6, 7, 3,
+            };
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private void BuildStrings()
+        {
+            if (_plainStringTexture == null) _plainStringTexture = MakeStringTexture(false);
+            if (_woundStringTexture == null) _woundStringTexture = MakeStringTexture(true);
+
+            // Only a little past this highway's own width, fading out, so the strings stay behind (not across)
+            // the highways next to it
+            float length = WINDOW_WIDTH * 1.2f;
+            _stringMesh = MakeStringMesh(length / WINDING_PITCH, 0.15f);
+
+            _strings = new Transform[_stringCount];
+            _stringRenderers = new MeshRenderer[_stringCount];
+            _stringBlocks = new MaterialPropertyBlock[_stringCount];
+            for (int s = 0; s < _stringCount; s++)
+            {
+                var line = CreateBox($"String {s + 1}", transform, Color.white);
+                line.GetComponent<MeshFilter>().sharedMesh = _stringMesh;
+                line.localScale = new Vector3(length, StringThickness(s), 1f);
+                line.localPosition = new Vector3(0f, StringY(s), StrikeZ);
+                _strings[s] = line;
+                _stringRenderers[s] = line.GetComponent<MeshRenderer>();
+
+                var block = new MaterialPropertyBlock();
+                block.SetTexture(MainTexId, IsWound(s) ? _woundStringTexture : _plainStringTexture);
+                _stringBlocks[s] = block;
+            }
+        }
+
+        private void SetStringColor(int stringIndex, Color color)
+        {
+            var block = _stringBlocks[stringIndex];
+            block.SetColor(ColorId, color);
+            _stringRenderers[stringIndex].SetPropertyBlock(block);
+        }
+
+        private void BuildFrets()
+        {
+            _fretWires = new Transform[MAX_FRET + 1];
+            _wireRenderers = new MeshRenderer[MAX_FRET + 1];
+            _laneLines = new Transform[MAX_FRET + 1];
+            _laneRenderers = new MeshRenderer[MAX_FRET + 1];
+            _fretNumbers = new TextMeshPro[MAX_FRET + 1];
+            _inlays = new Transform[InlayFrets.Length];
+
+            var wireColor = new Color(0.75f, 0.77f, 0.83f, 0.75f);
+            var laneColor = new Color(0.6f, 0.63f, 0.75f, 0.22f);
+
+            for (int f = 0; f <= MAX_FRET; f++)
+            {
+                _fretWires[f] = CreateBox($"Fret Wire {f}", transform, f == 0 ? Color.white : wireColor);
+                _wireRenderers[f] = _fretWires[f].GetComponent<MeshRenderer>();
+                _laneLines[f] = CreateBox($"Fret Lane {f}", transform, laneColor);
+                _laneRenderers[f] = _laneLines[f].GetComponent<MeshRenderer>();
+
+                if (f > 0)
+                {
+                    var number = CreateText($"Fret Number {f}", transform, FRET_NUMBER_SIZE, Color.white);
+                    number.text = f.ToString();
+                    number.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                    _fretNumbers[f] = number;
+                }
+            }
+
+            var inlayColor = new Color(0.25f, 0.65f, 0.6f, 0.55f);
+            for (int i = 0; i < InlayFrets.Length; i++)
+            {
+                _inlays[i] = CreateBox($"Inlay {InlayFrets[i]}", transform, inlayColor);
+            }
+        }
+
+        private Transform _board;
+
+        private void BuildHandHighlight()
+        {
+            _board = CreateBox("Board", transform, new Color(0.035f, 0.06f, 0.11f, 0.92f));
+            // Drawn before everything else on the neck so lanes and notes always land on top of it
+            _board.GetComponent<MeshRenderer>().sharedMaterial.renderQueue = 2990;
+            _handHighlight = CreateBox("Hand Position", transform, new Color(0.04f, 0.2f, 0.45f, 0.14f));
+            _handHighlight.GetComponent<MeshRenderer>().sharedMaterial.renderQueue = 2990;
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Layout (every frame, as the window pans)
+
+        private void Layout()
+        {
+            float strikeZ = StrikeZ;
+            float farZ = FarZ;
+            float laneLength = Mathf.Max(0.1f, farZ - strikeZ);
+            float laneMidZ = (farZ + strikeZ) / 2f;
+            float topY = TopStringY + 0.04f;
+            float halfWindow = WINDOW_WIDTH * 0.8f;
+
+            for (int f = 0; f <= MAX_FRET; f++)
+            {
+                float x = FretToX(f);
+                bool onScreen = Mathf.Abs(x) <= halfWindow;
+
+                var wire = _fretWires[f];
+                wire.gameObject.SetActive(onScreen);
+                if (onScreen)
+                {
+                    bool handWire = f >= HandLow - 0.5f && f <= HandHigh + 0.5f;
+                    float width = f == 0 ? 0.02f : handWire ? 0.009f : 0.006f;
+                    wire.localScale = new Vector3(width, topY, width);
+                    wire.localPosition = new Vector3(x, topY / 2f, strikeZ);
+                    SetColor(_wireRenderers[f], f == 0 ? Color.white : handWire ? HandWireColor : OtherWireColor);
+                }
+
+                // The lane lines up the highway are off: they flickered against YARG's track surface and the hand band
+                // already shows where to play
+                var lane = _laneLines[f];
+                lane.gameObject.SetActive(false);
+                if (false)
+                {
+                    // Rocksmith marks the hand's frets with bright lane lines rather than a filled area
+                    bool handEdge = f >= HandLow - 0.5f && f <= HandHigh + 0.5f;
+                    float width = f == 0 ? 0.012f : handEdge ? 0.011f : 0.005f;
+                    lane.localScale = new Vector3(width, 0.001f, laneLength);
+                    lane.localPosition = new Vector3(x, 0.002f, laneMidZ);
+                    SetColor(_laneRenderers[f], handEdge ? HandLaneColor : OtherLaneColor);
+                }
+
+                var number = _fretNumbers[f];
+                if (number != null)
+                {
+                    float nx = FretToX(f - 0.5f);
+                    bool show = Mathf.Abs(nx) <= halfWindow;
+                    number.gameObject.SetActive(show);
+                    if (show)
+                    {
+                        // Rocksmith: the hand's frets in yellow, the rest dim teal
+                        bool inHand = f > HandLow + 0.5f && f < HandHigh + 0.5f;
+                        number.color = inHand ? HandNumberColor : OtherNumberColor;
+                        ScaleWithFret(number, FretWidth / 0.33f);
+                        number.transform.localPosition = new Vector3(nx, 0.003f, strikeZ - 0.16f);
+                    }
+                }
+            }
+
+            for (int i = 0; i < InlayFrets.Length; i++)
+            {
+                float x = FretToX(InlayFrets[i] - 0.5f);
+                bool show = Mathf.Abs(x) <= halfWindow;
+                _inlays[i].gameObject.SetActive(show);
+                if (show)
+                {
+                    // Dots on the fretboard itself, between the middle strings (Rocksmith style)
+                    float size = Mathf.Min(0.07f, FretWidth * 0.2f);
+                    _inlays[i].localScale = new Vector3(size, size, 0.001f);
+                    _inlays[i].localPosition = new Vector3(x, (STRING_BASE + TopStringY) / 2f, strikeZ + 0.01f);
+                }
+            }
+
+            // Dark board under the visible frets, from just in front of the strings to the far end
+            float boardLow = FretToX(Mathf.Max(0f, _centre - _span * 0.8f));
+            float boardHigh = FretToX(_centre + _span * 0.8f);
+            float boardFront = strikeZ - 0.35f;
+            // Rocksmith has no board outside the hand's lanes: only the lit road shows
+            _board.gameObject.SetActive(false);
+            _board.localScale = new Vector3(Mathf.Abs(boardHigh - boardLow), 0.001f, farZ - boardFront);
+            _board.localPosition = new Vector3((boardLow + boardHigh) / 2f, -0.003f, (farZ + boardFront) / 2f);
+
+            // The hand's frets were tinted blue on the highway; now left clear (the yellow fret numbers show the hand)
+            _handHighlight.gameObject.SetActive(false);
+            float handLow = Mathf.Max(0f, HandLow);
+            float handHigh = HandHigh;
+            _handHighlight.localScale = new Vector3((handHigh - handLow) * FretWidth, 0.001f, laneLength);
+            _handHighlight.localPosition = new Vector3((FretToX(handLow) + FretToX(handHigh)) / 2f, 0.001f, laneMidZ);
+        }
+
+        /// <summary>Scales a label with the fret width so numbers stay inside their fret when zoomed.</summary>
+        private static void ScaleWithFret(TextMeshPro text, float scale)
+        {
+            float s = Mathf.Clamp(scale, 0.5f, 1.5f);
+            text.transform.localScale = new Vector3(s, s, s);
+        }
+
+        private void OnDestroy()
+        {
+            foreach (var material in _materials.Values)
+            {
+                Destroy(material);
+            }
+            _materials.Clear();
+            if (_stringMesh != null)
+            {
+                Destroy(_stringMesh);
+            }
+        }
+    }
+}

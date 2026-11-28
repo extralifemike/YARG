@@ -276,6 +276,12 @@ namespace YARG.Audio.BASS
                 return false;
             }
 
+            // Real Guitar opens the guitar cable itself; YARG's microphones never touch it (not even to probe it)
+            if (RealToneCable.IsCable(info.Name))
+            {
+                return false;
+            }
+
 #if UNITY_EDITOR_LINUX || UNITY_STANDALONE_LINUX
             if (!IsUsableLinuxDevice(info))
             {

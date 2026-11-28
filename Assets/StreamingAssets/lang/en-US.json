@@ -23,7 +23,7 @@
             "EliteDrums": "MIDI Drumkit",
             "FourLaneDrums": "Drumkit (4-Lane, Pro)",
             "FiveLaneDrums": "Drumkit (5-Lane)",
-            "ProGuitar": "Pro Guitar (17-Fret, 22-Fret)",
+            "ProGuitar": "Pro Guitar / Real Guitar",
             "ProKeys": "Keys (5-Lane, Pro)",
             "Menu": "Menu Navigation",
             "Vocals": "Vocals",
@@ -53,10 +53,10 @@
             "ProDrums": "Pro Drums",
             "FiveLaneDrums": "5-Lane Drums",
             "EliteDrums": "Elite Drums",
-            "ProGuitar_17Fret": "Pro Guitar (17-Fret)",
-            "ProGuitar_22Fret": "Pro Guitar (22-Fret)",
+            "ProGuitar_17Fret": "Real Guitar (Rhythm)",
+            "ProGuitar_22Fret": "Real Guitar (Lead)",
             "ProBass_17Fret": "Pro Bass (17-Fret)",
-            "ProBass_22Fret": "Pro Bass (22-Fret)",
+            "ProBass_22Fret": "Real Bass",
             "ProKeys": "Pro Keys",
             "Vocals": "Vocals",
             "Harmony": "Harmony",
@@ -97,6 +97,7 @@
             "Year": "Year",
             "DateAdded": "Date Added",
             "Playable": "Playable Songs",
+            "RealGuitar": "Real Guitar",
             "FiveFretGuitar": "Guitar (5-Fret)",
             "FiveFretBass": "Bass (5-Fret)",
             "FiveFretRhythm": "Rhythm (5-Fret)",
@@ -111,10 +112,10 @@
             "FiveLaneDrums": "Drums (5-Lane)",
             "EliteDrums": "Elite Drums",
             "AggregateDrums": "Aggregate Drums",
-            "ProGuitar_17": "Pro Guitar (17-Fret)",
-            "ProGuitar_22": "Pro Guitar (22-Fret)",
+            "ProGuitar_17": "Real Guitar (Rhythm)",
+            "ProGuitar_22": "Real Guitar (Lead)",
             "ProBass_17": "Pro Bass (17-Fret)",
-            "ProBass_22": "Pro Bass (22-Fret)",
+            "ProBass_22": "Real Bass",
             "ProKeys": "Pro Keys",
             "Vocals": "Vocals",
             "Harmony": "Harmony",
@@ -2622,6 +2623,18 @@
             "DMXPulseDuration": {
                 "Name": "DMX Pulse Duration (MS)",
                 "Description": "How long a DMX channel stays on after receiving a trigger, in milliseconds. Increase this value if lights are not firing reliably. Set to 0 to disable pulse stretching entirely."
+            },
+            "RealGuitarExclusive": {
+                "Name": "Real Guitar Exclusive Mode",
+                "Description": "Real Guitar takes the guitar cable for itself while you play, like Rocksmith's exclusive mode, for the least delay. Turn off if another program needs the cable at the same time."
+            },
+            "RealGuitarHearGuitar": {
+                "Name": "Hear My Guitar",
+                "Description": "Plays your guitar through the same speakers as YARG while you play Real Guitar. Off: the cable is only used to check your notes, and you hear just the song. Applies from the next song."
+            },
+            "RealGuitarVolume": {
+                "Name": "Real Guitar Volume",
+                "Description": "How loud you hear your own guitar while playing Real Guitar, when Hear My Guitar is on."
             },
             "AutomaticPlaybackBuffer": {
                 "Name": "Automatic Buffer Setting",

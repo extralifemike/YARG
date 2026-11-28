@@ -334,7 +334,8 @@ namespace YARG.Menu.ProfileList
             _deleteButton.SetActive(!profile.IsBot && Profile.Avatar != null);
             _editButton.SetActive(!profile.IsBot);
             _controllersList.SetActive(!profile.IsBot);
-            _microphonesList.SetActive(!profile.IsBot && Profile.GameMode is GameMode.Vocals);
+            // Real guitar and bass are played into an audio input, assigned like a microphone
+            _microphonesList.SetActive(!profile.IsBot && Profile.GameMode is GameMode.Vocals or GameMode.ProGuitar);
 
             EnableSettingsForGameMode();
         }

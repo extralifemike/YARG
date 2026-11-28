@@ -90,8 +90,8 @@ namespace YARG.Helpers.Extensions
                 Instrument.FiveLaneDrums => "ghDrums",
                 Instrument.EliteDrums => "eliteDrums",
 
-                Instrument.ProGuitar_17Fret => "realGuitar",
-                Instrument.ProBass_17Fret   => "realBass",
+                Instrument.ProGuitar_17Fret or Instrument.ProGuitar_22Fret => "realGuitar",
+                Instrument.ProBass_17Fret or Instrument.ProBass_22Fret => "realBass",
                 Instrument.ProKeys          => "realKeys",
 
                 Instrument.Vocals  => "vocals",

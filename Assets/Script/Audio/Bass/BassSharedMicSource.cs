@@ -38,6 +38,9 @@ namespace YARG.Audio.BASS
 
         protected override int GetSampleRateCore() => _capture.SampleRate;
 
+        internal int DeviceId => _capture.DeviceId;
+        internal int CaptureChannels => _capture.Channels;
+
         protected override bool GetIsValidCore() => _signal.IsValid;
 
         protected override int ReadCore(Span<float> destination) => _signal.Read(destination);

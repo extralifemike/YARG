@@ -551,6 +551,15 @@ namespace YARG.Settings
             public VolumeSetting VocalMonitoring { get; } =
                 new(0.7f, 1f, VocalMonitoringCallback);
 
+            /// <summary>Real Guitar opens the guitar cable exclusively (like Rocksmith's ExclusiveMode)</summary>
+            public ToggleSetting RealGuitarExclusive { get; } = new(true);
+
+            /// <summary>Real Guitar plays your guitar back through the speakers (off: you only hear the song)</summary>
+            public ToggleSetting RealGuitarHearGuitar { get; } = new(false);
+
+            /// <summary>How loud you hear your own guitar in Real Guitar</summary>
+            public VolumeSetting RealGuitarVolume { get; } = new(0.8f);
+
             public VolumeSetting VocalReverb { get; } =
                 new(0.25f, 1f, VocalReverbCallback);
 

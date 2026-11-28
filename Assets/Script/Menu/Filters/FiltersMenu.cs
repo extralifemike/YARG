@@ -140,6 +140,8 @@ namespace YARG.Menu.Filters
             new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, bool> _lengthEnabled =
             new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, bool> _realGuitarEnabled =
+            new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<Guid, Dictionary<string, bool>> _intensityEnabledByProfile =
             new();
 
@@ -153,6 +155,7 @@ namespace YARG.Menu.Filters
         private static Dictionary<string, int> _cachedPlaylistCounts;
         private static IReadOnlyList<string> _cachedCharters;
         private static IReadOnlyList<string> _cachedLengths;
+        private static IReadOnlyList<string> _cachedRealGuitar;
         private static readonly Dictionary<(Instrument, GameMode?), IReadOnlyList<string>> _cachedIntensities = new();
 
         private static int _cachedGenreSongCount = -1;
@@ -165,6 +168,7 @@ namespace YARG.Menu.Filters
         private static int _cachedPlaylistCountsSignature = -1;
         private static int _cachedCharterSongCount = -1;
         private static int _cachedLengthSongCount = -1;
+        private static int _cachedRealGuitarSongCount = -1;
         private static SongLengthLabelMode? _cachedLengthLabelMode;
         private static int _cachedIntensitySongCount = -1;
 
@@ -186,7 +190,22 @@ namespace YARG.Menu.Filters
         private FocusSide _focusSide = FocusSide.Left;
         private FilterKey? _displayedFilterKey;
 
-        public static Func<SongEntry, bool> ActiveFilterPredicate { get; private set; }
+        private static Func<SongEntry, bool> _activeFilterPredicate;
+        private static bool _activeFilterPredicateBuilt;
+
+        /// <summary>
+        /// The songs the library shows. Until the filters have been built this session, the Real Guitar
+        /// choice (which is always remembered) still applies, so it holds from the moment YARG opens.
+        /// </summary>
+        public static Func<SongEntry, bool> ActiveFilterPredicate
+        {
+            get => _activeFilterPredicateBuilt ? _activeFilterPredicate : RememberedRealGuitarPredicate();
+            private set
+            {
+                _activeFilterPredicate = value;
+                _activeFilterPredicateBuilt = true;
+            }
+        }
 
         private static bool _hasSavedFilters;
         private static readonly Dictionary<FilterKey, Dictionary<string, bool>> _savedFilters =
@@ -486,6 +505,7 @@ namespace YARG.Menu.Filters
 
             AddHeader(container, Localize.Key("Menu.Filters.FiltersHeader"));
             rowIndex = 0;
+            AddGroup(container, navGroup, new FilterKey(FilterGroup.RealGuitar), RealGuitarGroupLabel)?.AssignIndex(rowIndex++);
             AddGroup(container, navGroup, new FilterKey(FilterGroup.Genre), Localize.Key("Menu.Filters.Genres"))?.AssignIndex(rowIndex++);
             AddGroup(container, navGroup, new FilterKey(FilterGroup.Subgenre), Localize.Key("Menu.Filters.Subgenres"))?.AssignIndex(rowIndex++);
             AddGroup(container, navGroup, new FilterKey(FilterGroup.Decade), Localize.Key("Menu.Filters.Decades"))?.AssignIndex(rowIndex++);
@@ -1080,6 +1100,12 @@ namespace YARG.Menu.Filters
         private IEnumerable<FilterDef> GetFilterDefs()
         {
             yield return new FilterDef(
+                new FilterKey(FilterGroup.RealGuitar),
+                GetAllRealGuitarCached,
+                GetRealGuitarCounts,
+                _realGuitarEnabled);
+
+            yield return new FilterDef(
                 new FilterKey(FilterGroup.Genre),
                 GetAllGenresCached,
                 () => GetCountsFromCollections(SongContainer.Genres, key => key.ToString()),
@@ -1180,6 +1206,13 @@ namespace YARG.Menu.Filters
 
         private void RestoreSavedFilters()
         {
+            RestoreSavedFiltersCore();
+            // Last, so it wins over any older copy kept with "Remember Filters"
+            RestoreRealGuitarChoice();
+        }
+
+        private void RestoreSavedFiltersCore()
+        {
             if (!_hasSavedFilters)
                 LoadRememberedFilters();
 
@@ -1215,6 +1248,7 @@ namespace YARG.Menu.Filters
 
             _hasSavedFilters = true;
             StoreRememberedFilters();
+            StoreRealGuitarChoice();
         }
 
         private void UpdateAllSummaries()
@@ -1423,6 +1457,9 @@ namespace YARG.Menu.Filters
                     var label = GetVocalistGenderLabel(entry);
                     return label != null && vocalistGenders.Contains(NormalizeFilterKey(label));
                 });
+
+            if (TryGetSelectedSet(_realGuitarEnabled, GetAllRealGuitarCached(), NormalizeFilterKey, out var realGuitar))
+                predicates.Add(entry => realGuitar.Contains(NormalizeFilterKey(GetRealGuitarLabel(entry))));
 
             if (TryGetSelectedSet(_lengthEnabled, GetAllLengthsCached(), NormalizeFilterKey, out var lengths))
                 predicates.Add(entry =>
@@ -1743,6 +1780,72 @@ namespace YARG.Menu.Filters
                     .OrderBy(s => RichTextUtils.StripRichTextTags(s), StringComparer.OrdinalIgnoreCase)
                     .ThenBy(s => s, StringComparer.OrdinalIgnoreCase)
                     .ToArray());
+        }
+#endregion
+
+#region Real Guitar
+        // Songs with a real guitar chart (linked by the Guitar Pro Linker)
+        private const string RealGuitarGroupLabel = "Real Guitar";
+        private const string RealGuitarLinkedLabel = "Has a Real Guitar chart";
+        private const string RealGuitarNotLinkedLabel = "No Real Guitar chart";
+
+        private static IReadOnlyList<string> GetAllRealGuitarCached()
+        {
+            return GetAllCached(ref _cachedRealGuitar, ref _cachedRealGuitarSongCount, () =>
+            {
+                var counts = GetRealGuitarCounts();
+                return new[] { RealGuitarLinkedLabel, RealGuitarNotLinkedLabel }
+                    .Where(label => counts.TryGetValue(label, out int count) && count > 0)
+                    .ToArray();
+            });
+        }
+
+        private static Dictionary<string, int> GetRealGuitarCounts()
+        {
+            var dict = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var song in SongContainer.Songs)
+            {
+                var label = GetRealGuitarLabel(song);
+                dict.TryGetValue(label, out int count);
+                dict[label] = count + 1;
+            }
+
+            return dict;
+        }
+
+        private static string GetRealGuitarLabel(SongEntry song) =>
+            song.HasRealGuitarLink ? RealGuitarLinkedLabel : RealGuitarNotLinkedLabel;
+
+        // The Real Guitar choice is remembered on its own, whether or not "Remember Filters" is on
+        private const string RealGuitarLinkedPref = "RealGuitarFilter.HasCdlc";
+        private const string RealGuitarNotLinkedPref = "RealGuitarFilter.NoCdlc";
+
+        private void StoreRealGuitarChoice()
+        {
+            bool linked = !_realGuitarEnabled.TryGetValue(RealGuitarLinkedLabel, out bool l) || l;
+            bool notLinked = !_realGuitarEnabled.TryGetValue(RealGuitarNotLinkedLabel, out bool n) || n;
+            PlayerPrefs.SetInt(RealGuitarLinkedPref, linked ? 1 : 0);
+            PlayerPrefs.SetInt(RealGuitarNotLinkedPref, notLinked ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        private void RestoreRealGuitarChoice()
+        {
+            if (PlayerPrefs.HasKey(RealGuitarLinkedPref))
+                _realGuitarEnabled[RealGuitarLinkedLabel] = PlayerPrefs.GetInt(RealGuitarLinkedPref, 1) != 0;
+            if (PlayerPrefs.HasKey(RealGuitarNotLinkedPref))
+                _realGuitarEnabled[RealGuitarNotLinkedLabel] = PlayerPrefs.GetInt(RealGuitarNotLinkedPref, 1) != 0;
+        }
+
+        private static Func<SongEntry, bool> RememberedRealGuitarPredicate()
+        {
+            bool linked = PlayerPrefs.GetInt(RealGuitarLinkedPref, 1) != 0;
+            bool notLinked = PlayerPrefs.GetInt(RealGuitarNotLinkedPref, 1) != 0;
+            if (linked == notLinked)
+                return null; // both (or neither, which the menu also treats as no filter)
+            return linked
+                ? song => song.HasRealGuitarLink
+                : song => !song.HasRealGuitarLink;
         }
 #endregion
 

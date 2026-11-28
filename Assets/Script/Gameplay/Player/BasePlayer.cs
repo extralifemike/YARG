@@ -23,11 +23,14 @@ namespace YARG.Gameplay.Player
 
         public YargPlayer Player { get; private set; }
 
+        /// <summary>Note speed before difficulty and song speed scaling. Defaults to the profile's.</summary>
+        protected virtual float BaseNoteSpeed => Player.Profile.NoteSpeed;
+
         public float NoteSpeed
         {
             get
             {
-                float noteSpeed = Player.Profile.NoteSpeed * _noteSpeedDifficultyScale;
+                float noteSpeed = BaseNoteSpeed * _noteSpeedDifficultyScale;
 
                 // If we're in a replay, don't change the note speed (it should be like a video
                 // slowing down/speeding up). The actual song speed should be taken into account though,
