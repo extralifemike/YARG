@@ -1769,6 +1769,7 @@
             "Calibration": "Calibration",
             "OffsetCalibration": "Offset Calibration",
             "Input": "Input",
+            "RealGuitarStringColors": "Real Guitar String Colors",
             "PresetSettings": "Preset Settings",
             "Debug": "Debug",
             "Advanced": "Advanced",
@@ -1807,6 +1808,7 @@
             "ExportSongsCsv": "CSV",
             "ExportSongsWeb": "Web Page",
             "OpenCalibrator": "Open Calibrator",
+            "ResetRealGuitarStringColors": "Reset String Colors",
             "OpenVenueFolder": "Open Backgrounds/Venue Folder",
             "AddFolder": "Add Folder",
             "RefreshCache": "Scan Songs",
@@ -2627,6 +2629,30 @@
             "RealGuitarExclusive": {
                 "Name": "Real Guitar Exclusive Mode",
                 "Description": "Real Guitar takes the guitar cable for itself while you play, like Rocksmith's exclusive mode, for the least delay. Turn off if another program needs the cable at the same time."
+            },
+            "RealGuitarString1Color": {
+                "Name": "String 1 (low E)",
+                "Description": "The color of string 1 (low E) on the Real Guitar highway, its notes and the tuner. Applies to every player on this PC."
+            },
+            "RealGuitarString2Color": {
+                "Name": "String 2 (A)",
+                "Description": "The color of string 2 (A) on the Real Guitar highway, its notes and the tuner. Applies to every player on this PC."
+            },
+            "RealGuitarString3Color": {
+                "Name": "String 3 (D)",
+                "Description": "The color of string 3 (D) on the Real Guitar highway, its notes and the tuner. Applies to every player on this PC."
+            },
+            "RealGuitarString4Color": {
+                "Name": "String 4 (G)",
+                "Description": "The color of string 4 (G) on the Real Guitar highway, its notes and the tuner. Applies to every player on this PC."
+            },
+            "RealGuitarString5Color": {
+                "Name": "String 5 (B)",
+                "Description": "The color of string 5 (B) on the Real Guitar highway, its notes and the tuner. Applies to every player on this PC."
+            },
+            "RealGuitarString6Color": {
+                "Name": "String 6 (high e)",
+                "Description": "The color of string 6 (high e) on the Real Guitar highway, its notes and the tuner. Applies to every player on this PC."
             },
             "RealGuitarHearGuitar": {
                 "Name": "Hear My Guitar",

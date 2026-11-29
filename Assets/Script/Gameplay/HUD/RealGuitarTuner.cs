@@ -37,15 +37,19 @@ namespace YARG.Gameplay.HUD
 
         private static readonly string[] NoteNames = { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
 
-        private static readonly Color[] StringColors =
+        // The player's chosen string colors (Settings › Real Guitar String Colors)
+        private static Color[] StringColors
         {
-            new Color32(0xE8, 0x41, 0x4B, 0xFF),
-            new Color32(0xF2, 0xC2, 0x30, 0xFF),
-            new Color32(0x3D, 0x8F, 0xF2, 0xFF),
-            new Color32(0xF2, 0x8A, 0x2E, 0xFF),
-            new Color32(0x3F, 0xBF, 0x5F, 0xFF),
-            new Color32(0xA8, 0x65, 0xF0, 0xFF),
-        };
+            get
+            {
+                var colors = new Color[6];
+                for (int i = 0; i < colors.Length; i++)
+                {
+                    colors[i] = YARG.Settings.SettingsManager.SettingContainer.GetRealGuitarStringColor(i);
+                }
+                return colors;
+            }
+        }
 
         private static readonly Color Background = new(0.027f, 0.04f, 0.07f, 0.96f);
         private static readonly Color Muted = new(0.5f, 0.54f, 0.64f, 1f);

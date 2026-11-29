@@ -1104,9 +1104,14 @@ namespace YARG.Gameplay.Player
 
         public Color GetStringColor(int stringIndex, bool starPower)
         {
+            if (!starPower)
+            {
+                // The player's chosen string colors (Settings › Real Guitar String Colors)
+                return SettingsManager.SettingContainer.GetRealGuitarStringColor(stringIndex);
+            }
             var colors = Player.ColorProfile.FiveFretGuitar;
             int fret = StringToFiveFretColor[Mathf.Clamp(stringIndex, 0, MAX_STRINGS - 1)];
-            return (starPower ? colors.GetNoteStarPowerColor(fret) : colors.GetNoteColor(fret)).ToUnityColor();
+            return colors.GetNoteStarPowerColor(fret).ToUnityColor();
         }
 
         public Color GetMissColor() => Player.ColorProfile.FiveFretGuitar.Miss.ToUnityColor();

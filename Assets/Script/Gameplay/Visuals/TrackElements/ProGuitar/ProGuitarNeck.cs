@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using YARG.Core.Chart;
 using YARG.Gameplay.Player;
+using YARG.Settings;
 
 namespace YARG.Gameplay.Visuals
 {
@@ -210,7 +211,8 @@ namespace YARG.Gameplay.Visuals
             return STRING_BASE + rank * STRING_GAP;
         }
 
-        public Color StringColor(int stringIndex) => StringColors[Mathf.Clamp(stringIndex, 0, StringColors.Length - 1)];
+        // The player's chosen colors (Settings › Real Guitar String Colors)
+        public Color StringColor(int stringIndex) => SettingsManager.SettingContainer.GetRealGuitarStringColor(stringIndex);
 
         // ------------------------------------------------------------------------------------------------
         // Following the hand

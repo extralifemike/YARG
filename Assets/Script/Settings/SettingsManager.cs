@@ -156,6 +156,15 @@ namespace YARG.Settings
                 nameof(Settings.RealGuitarHearGuitar),
                 nameof(Settings.RealGuitarVolume),
 
+                new HeaderMetadata("RealGuitarStringColors"),
+                nameof(Settings.RealGuitarString1Color),
+                nameof(Settings.RealGuitarString2Color),
+                nameof(Settings.RealGuitarString3Color),
+                nameof(Settings.RealGuitarString4Color),
+                nameof(Settings.RealGuitarString5Color),
+                nameof(Settings.RealGuitarString6Color),
+                new ButtonRowMetadata(nameof(Settings.ResetRealGuitarStringColors)),
+
                 new HeaderMetadata("Gameplay"),
                 nameof(Settings.MuteOnMiss),
                 nameof(Settings.MuteOnlyWhenAllPlayersMiss),
