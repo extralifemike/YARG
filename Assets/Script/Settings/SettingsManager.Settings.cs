@@ -551,7 +551,26 @@ namespace YARG.Settings
             public VolumeSetting VocalMonitoring { get; } =
                 new(0.7f, 1f, VocalMonitoringCallback);
 
-            /// <summary>Real Guitar opens the guitar cable exclusively (like Rocksmith's ExclusiveMode)</summary>
+            /// <summary>The input Real Guitar listens to: automatic (Real Tone Cable), a Windows input or an ASIO input</summary>
+            public RealGuitarInputSetting RealGuitarInput { get; } = new(YARG.Audio.BASS.RealGuitarInputs.AUTO);
+
+            /// <summary>Lists the guitar inputs again, and looks inside each ASIO driver for its input channels</summary>
+            public void RescanRealGuitarInputs()
+            {
+                RealGuitarInput.UpdateValues();
+                YARG.Audio.BASS.RealGuitarInputs.ProbeAsioDrivers(OutputDevice.Value, () =>
+                {
+                    // Back on the game's thread to refresh the list with the channels found
+                    YARG.UnityMainThreadCallback.QueueEvent(() =>
+                    {
+                        RealGuitarInput.UpdateValues();
+                        YARG.Menu.Settings.SettingsMenu.Instance?.RefreshAndKeepPosition();
+                    });
+                });
+                YARG.Menu.Settings.SettingsMenu.Instance?.RefreshAndKeepPosition();
+            }
+
+            /// <summary>Real Guitar opens the guitar cable exclusively (exclusive mode)</summary>
             public ToggleSetting RealGuitarExclusive { get; } = new(true);
 
             /// <summary>Real Guitar plays your guitar back through the speakers (off: you only hear the song)</summary>
@@ -559,6 +578,9 @@ namespace YARG.Settings
 
             /// <summary>How loud you hear your own guitar in Real Guitar</summary>
             public VolumeSetting RealGuitarVolume { get; } = new(0.8f);
+
+            /// <summary>How loud Real Guitar's miss sound is, on top of SFX Volume (2 by default, up to 3x)</summary>
+            public VolumeSetting RealGuitarMissVolume { get; } = new(2f, 3f);
 
             /// <summary>Real Guitar string colors, low E to high e (the same for every player on this PC)</summary>
             public static readonly Color[] DefaultRealGuitarStringColors =

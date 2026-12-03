@@ -1809,6 +1809,7 @@
             "ExportSongsWeb": "Web Page",
             "OpenCalibrator": "Open Calibrator",
             "ResetRealGuitarStringColors": "Reset String Colors",
+            "RescanRealGuitarInputs": "Rescan Guitar Inputs",
             "OpenVenueFolder": "Open Backgrounds/Venue Folder",
             "AddFolder": "Add Folder",
             "RefreshCache": "Scan Songs",
@@ -2626,9 +2627,17 @@
                 "Name": "DMX Pulse Duration (MS)",
                 "Description": "How long a DMX channel stays on after receiving a trigger, in milliseconds. Increase this value if lights are not firing reliably. Set to 0 to disable pulse stretching entirely."
             },
+            "RealGuitarMissVolume": {
+                "Name": "Real Guitar Miss Sound Volume",
+                "Description": "How loud the string clunk is when you miss a note on Real Guitar or Real Bass. 2 is the default; go up to 3 to hear it over a loud song. SFX Volume also applies."
+            },
+            "RealGuitarInput": {
+                "Name": "Guitar Input",
+                "Description": "Where Real Guitar hears your guitar. Automatic uses a Real Tone Cable. Any other audio interface works too: pick its Windows input, or one of its ASIO inputs for the lowest delay. Press Rescan Guitar Inputs after plugging something in, and to list each ASIO driver's inputs by name."
+            },
             "RealGuitarExclusive": {
                 "Name": "Real Guitar Exclusive Mode",
-                "Description": "Real Guitar takes the guitar cable for itself while you play, like Rocksmith's exclusive mode, for the least delay. Turn off if another program needs the cable at the same time."
+                "Description": "Real Guitar takes the guitar input for itself while you play (exclusive mode), for the least delay. Turn off if another program needs the input at the same time. ASIO inputs are always direct, so this doesn't apply to them."
             },
             "RealGuitarString1Color": {
                 "Name": "String 1 (low E)",

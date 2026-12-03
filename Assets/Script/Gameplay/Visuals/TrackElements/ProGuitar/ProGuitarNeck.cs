@@ -8,7 +8,7 @@ using YARG.Settings;
 namespace YARG.Gameplay.Visuals
 {
     /// <summary>
-    /// The Rocksmith-style neck for pro guitar: strings across the strike line, frets along the width, and a
+    /// The neck for pro guitar: strings across the strike line, frets along the width, and a
     /// window of a few frets that follows where the upcoming notes are played.
     /// </summary>
     /// <remarks>
@@ -41,7 +41,7 @@ namespace YARG.Gameplay.Visuals
         private const float GLIDE_SHORTEST = 0.06f;
         private const float GLIDE_LONGEST = 0.3f;
 
-        // Rocksmith string colors, low E to high E
+        // Default string colors, low E to high E
         private static readonly Color[] StringColors =
         {
             new Color32(0xE8, 0x41, 0x4B, 0xFF), // E  red
@@ -61,7 +61,7 @@ namespace YARG.Gameplay.Visuals
         /// <summary>Frets shown across the highway (the window widens if a chord needs more).</summary>
         public int VisibleFrets = 6;
 
-        /// <summary>Rocksmith's default draws the low E string on top; tab readers often prefer it at the bottom.</summary>
+        /// <summary>The usual default draws the low E string on top; tab readers often prefer it at the bottom.</summary>
         public bool LowStringOnTop = true;
 
         /// <summary>Lefty flip: frets run right to left.</summary>
@@ -91,7 +91,7 @@ namespace YARG.Gameplay.Visuals
         private Transform _handHighlight;
         private MeshRenderer[] _laneRenderers;
 
-        // Rocksmith-style: the hand's lanes are a lit blue road with bright edges, everything else faint
+        // The hand's lanes are a lit blue road with bright edges, everything else faint
         private static readonly Color HandLaneColor = new(0.35f, 0.85f, 1f, 0.9f);
         private static readonly Color OtherLaneColor = new(0.3f, 0.7f, 0.85f, 0.16f);
         private static readonly Color HandWireColor = new(0.85f, 0.66f, 0.32f, 0.9f);
@@ -115,7 +115,7 @@ namespace YARG.Gameplay.Visuals
 
         private readonly List<Flash> _flashes = new();
 
-        // Rocksmith-style guides: an outline on the strings where each upcoming note will be played, and the
+        // Guides: an outline on the strings where each upcoming note will be played, and the
         // string about to be played lighting up as its note approaches
         private const float OUTLINE_LOOK_AHEAD = 1.4f;
         private const float STRING_CUE_LOOK_AHEAD = 0.7f;
@@ -126,7 +126,7 @@ namespace YARG.Gameplay.Visuals
         {
             public Transform[] Sides;
             public MeshRenderer[] Renderers;
-            // Fills the outline in as its note arrives, solid at the moment to play (Rocksmith style)
+            // Fills the outline in as its note arrives, solid at the moment to play
             public Transform Fill;
             public MeshRenderer FillRenderer;
         }
@@ -136,7 +136,7 @@ namespace YARG.Gameplay.Visuals
         private float[] _stringCue;
 
         // Frets with notes coming up: their lane on the board lights up and their number below the strings
-        // brightens, so a note's fret reads from the board (Rocksmith style) instead of from a number on the note
+        // brightens, so a note's fret reads from the board instead of from a number on the note
         private readonly float[] _fretCue = new float[MAX_FRET + 1];
         private readonly Color[] _fretCueColor = new Color[MAX_FRET + 1];
         private Transform[] _fretCueLanes;
@@ -247,6 +247,7 @@ namespace YARG.Gameplay.Visuals
 
             Layout();
             UpdateGuides();
+            UpdateChordShape();
             UpdateHitFeedback(Time.deltaTime);
         }
 
@@ -521,7 +522,7 @@ namespace YARG.Gameplay.Visuals
         }
 
         /// <summary>
-        /// The hand position comes from the chart's anchors (Rocksmith charts give one per note), or, for charts
+        /// The hand position comes from the chart's anchors (other charts give one per note), or, for charts
         /// without them, from the next notes. The view keeps the hand centred and widens only for notes that
         /// reach outside it. Anchors change only between phrases, so the view moves rarely and smoothly.
         /// </summary>
@@ -841,7 +842,7 @@ namespace YARG.Gameplay.Visuals
                 lane.gameObject.SetActive(false);
                 if (false)
                 {
-                    // Rocksmith marks the hand's frets with bright lane lines rather than a filled area
+                    // Marks the hand's frets with bright lane lines rather than a filled area
                     bool handEdge = f >= HandLow - 0.5f && f <= HandHigh + 0.5f;
                     float width = f == 0 ? 0.012f : handEdge ? 0.011f : 0.005f;
                     lane.localScale = new Vector3(width, 0.001f, laneLength);
@@ -857,7 +858,7 @@ namespace YARG.Gameplay.Visuals
                     number.gameObject.SetActive(show);
                     if (show)
                     {
-                        // Rocksmith: the hand's frets in yellow, the rest dim teal
+                        // The hand's frets in yellow, the rest dim teal
                         bool inHand = f > HandLow + 0.5f && f < HandHigh + 0.5f;
                         number.color = inHand ? HandNumberColor : OtherNumberColor;
                         ScaleWithFret(number, FretWidth / 0.33f);
@@ -873,7 +874,7 @@ namespace YARG.Gameplay.Visuals
                 _inlays[i].gameObject.SetActive(show);
                 if (show)
                 {
-                    // Dots on the fretboard itself, between the middle strings (Rocksmith style)
+                    // Dots on the fretboard itself, between the middle strings
                     float size = Mathf.Min(0.07f, FretWidth * 0.2f);
                     _inlays[i].localScale = new Vector3(size, size, 0.001f);
                     _inlays[i].localPosition = new Vector3(x, (STRING_BASE + TopStringY) / 2f, strikeZ + 0.01f);
@@ -884,7 +885,7 @@ namespace YARG.Gameplay.Visuals
             float boardLow = FretToX(Mathf.Max(0f, _centre - _span * 0.8f));
             float boardHigh = FretToX(_centre + _span * 0.8f);
             float boardFront = strikeZ - 0.35f;
-            // Rocksmith has no board outside the hand's lanes: only the lit road shows
+            // No board outside the hand's lanes: only the lit road shows
             _board.gameObject.SetActive(false);
             _board.localScale = new Vector3(Mathf.Abs(boardHigh - boardLow), 0.001f, farZ - boardFront);
             _board.localPosition = new Vector3((boardLow + boardHigh) / 2f, -0.003f, (farZ + boardFront) / 2f);
@@ -904,6 +905,261 @@ namespace YARG.Gameplay.Visuals
             text.transform.localScale = new Vector3(s, s, s);
         }
 
+        // ------------------------------------------------------------------------------------------------
+        // Chord shape preview: ghost rings on the neck show where each finger goes for the current chord (a
+        // capsule for a barre), with suggested finger numbers. They appear about three seconds before a chord,
+        // stay through it and its repeats, and switch to the next chord's shape once the current one has been
+        // played and has stopped ringing. With no chord coming up, the strings stay clear.
+
+        /// <summary>A chord still ringing keeps its shape up unless the next chord comes sooner than this.</summary>
+        private const float SHAPE_SWITCH_EARLY = 0.3f;
+        /// <summary>How long before a chord its shape appears.</summary>
+        private const float SHAPE_SEARCH = 3f;
+        private const float RING_SIZE = 0.145f;
+        private const float FINGER_NUMBER_SIZE = 1.1f;
+
+        private class ShapeMark
+        {
+            public Transform Transform;
+            public MeshRenderer Renderer;
+            public MaterialPropertyBlock Block;
+            public TextMeshPro Finger;
+        }
+
+        private readonly List<ShapeMark> _rings = new();
+        private ShapeMark _barre;
+        private readonly List<ProGuitarNote> _shapeNotes = new();
+        private static Texture2D _ringTexture;
+        private static Texture2D _capsuleTexture;
+        private static Mesh _quadMesh;
+
+        private void UpdateChordShape()
+        {
+            double now = _player.VisualTime;
+            var next = _player.GetNextShapeChord(now - 0.02, now + SHAPE_SEARCH);
+            var last = _player.GetLastShapeChord(now - 0.02);
+
+            // The chord just played keeps its shape while it rings (unless the next chord is about to come)
+            ProGuitarNote shown = next;
+            if (last != null)
+            {
+                double end = last.Time;
+                foreach (var note in last.AllNotes)
+                {
+                    end = System.Math.Max(end, note.TimeEnd);
+                }
+                bool ringing = now < end;
+                bool nextSoon = next != null && next.Time - now <= SHAPE_SWITCH_EARLY;
+                if (ringing && !nextSoon)
+                {
+                    shown = last;
+                }
+            }
+
+            if (shown == null)
+            {
+                HideShape();
+                return;
+            }
+            DrawShape(shown, 1f);
+        }
+
+        private void DrawShape(ProGuitarNote chord, float alpha)
+        {
+            _shapeNotes.Clear();
+            foreach (var note in chord.AllNotes)
+            {
+                if (note.String >= 0 && note.String < _stringCount) _shapeNotes.Add(note);
+            }
+
+            var strings = new int[_shapeNotes.Count];
+            var frets = new int[_shapeNotes.Count];
+            for (int i = 0; i < _shapeNotes.Count; i++)
+            {
+                strings[i] = _shapeNotes[i].String;
+                frets[i] = _shapeNotes[i].Fret;
+            }
+            var fingers = ChordFingering.Assign(strings, frets, out int barreFret, out int barreLow, out int barreHigh);
+
+            float z = StrikeZ - 0.03f;
+            float ring = Mathf.Min(RING_SIZE, FretWidth * 0.62f);
+
+            // The barre: one capsule across the strings the index finger lies on
+            if (barreFret > 0)
+            {
+                _barre ??= CreateShapeMark("Shape Barre", CapsuleTexture);
+                float y1 = StringY(barreLow), y2 = StringY(barreHigh);
+                float height = Mathf.Abs(y2 - y1) + ring;
+                _barre.Transform.gameObject.SetActive(true);
+                _barre.Transform.localPosition = new Vector3(NoteX(barreFret), (y1 + y2) / 2f, z);
+                _barre.Transform.localScale = new Vector3(ring * 0.95f, height, 1f);
+                SetMarkColor(_barre, new Color(1f, 1f, 1f, 0.95f * alpha));
+                _barre.Finger.gameObject.SetActive(true);
+                _barre.Finger.text = "1";
+                _barre.Finger.transform.localPosition = new Vector3(NoteX(barreFret), (y1 + y2) / 2f, z - 0.01f);
+                _barre.Finger.color = new Color(1f, 1f, 1f, alpha);
+            }
+            else if (_barre != null)
+            {
+                _barre.Transform.gameObject.SetActive(false);
+                _barre.Finger.gameObject.SetActive(false);
+            }
+
+            int used = 0;
+            for (int i = 0; i < _shapeNotes.Count; i++)
+            {
+                var note = _shapeNotes[i];
+                if (note.Fret <= 0) continue; // open strings: nothing to press
+                bool underBarre = barreFret > 0 && note.Fret == barreFret &&
+                    note.String >= Mathf.Min(barreLow, barreHigh) && note.String <= Mathf.Max(barreLow, barreHigh);
+                if (underBarre) continue;
+
+                while (_rings.Count <= used) _rings.Add(CreateShapeMark("Shape Ring", RingTexture));
+                var mark = _rings[used++];
+                float x = NoteX(note.Fret), y = StringY(note.String);
+                mark.Transform.gameObject.SetActive(true);
+                mark.Transform.localPosition = new Vector3(x, y, z);
+                mark.Transform.localScale = new Vector3(ring, ring, 1f);
+                var color = StringColor(note.String);
+                color.a = alpha;
+                SetMarkColor(mark, color);
+
+                int finger = fingers[i];
+                mark.Finger.gameObject.SetActive(finger > 0);
+                if (finger > 0)
+                {
+                    mark.Finger.text = finger.ToString();
+                    mark.Finger.transform.localPosition = new Vector3(x, y, z - 0.01f);
+                    mark.Finger.color = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+            for (int i = used; i < _rings.Count; i++)
+            {
+                _rings[i].Transform.gameObject.SetActive(false);
+                _rings[i].Finger.gameObject.SetActive(false);
+            }
+        }
+
+        private void HideShape()
+        {
+            foreach (var mark in _rings)
+            {
+                mark.Transform.gameObject.SetActive(false);
+                mark.Finger.gameObject.SetActive(false);
+            }
+            if (_barre != null)
+            {
+                _barre.Transform.gameObject.SetActive(false);
+                _barre.Finger.gameObject.SetActive(false);
+            }
+        }
+
+        private ShapeMark CreateShapeMark(string name, Texture2D texture)
+        {
+            var mark = new ShapeMark();
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = QuadMesh;
+            mark.Renderer = go.AddComponent<MeshRenderer>();
+            mark.Renderer.sharedMaterial = GetMaterial(Color.white);
+            mark.Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mark.Renderer.receiveShadows = false;
+            mark.Block = new MaterialPropertyBlock();
+            mark.Block.SetTexture(MainTexId, texture);
+            mark.Transform = go.transform;
+            mark.Finger = CreateText(name + " Finger", transform, FINGER_NUMBER_SIZE, Color.white);
+            mark.Finger.outlineWidth = 0.25f;
+            mark.Finger.outlineColor = new Color32(0, 0, 0, 255);
+            return mark;
+        }
+
+        private static void SetMarkColor(ShapeMark mark, Color color)
+        {
+            mark.Block.SetColor(ColorId, color);
+            mark.Renderer.SetPropertyBlock(mark.Block);
+        }
+
+        /// <summary>A flat square facing the camera, both sides, with UVs and white vertex colors.</summary>
+        private static Mesh QuadMesh
+        {
+            get
+            {
+                if (_quadMesh != null) return _quadMesh;
+                _quadMesh = new Mesh { name = "Shape Quad" };
+                _quadMesh.vertices = new[]
+                {
+                    new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f),
+                    new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f),
+                };
+                _quadMesh.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                _quadMesh.colors32 = new[]
+                {
+                    new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255),
+                    new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255),
+                };
+                _quadMesh.triangles = new[] { 0, 2, 1, 0, 3, 2, 0, 1, 2, 0, 2, 3 };
+                _quadMesh.RecalculateBounds();
+                return _quadMesh;
+            }
+        }
+
+        /// <summary>A ring: a bright edge with a faint inside.</summary>
+        private static Texture2D RingTexture
+        {
+            get
+            {
+                if (_ringTexture != null) return _ringTexture;
+                const int size = 128;
+                _ringTexture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                var pixels = new Color32[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float dx = (x + 0.5f) / size * 2f - 1f, dy = (y + 0.5f) / size * 2f - 1f;
+                        float r = Mathf.Sqrt(dx * dx + dy * dy);
+                        float edge = Mathf.Clamp01(1f - Mathf.Abs(r - 0.82f) / 0.12f);
+                        float inside = r < 0.82f ? 0.22f : 0f;
+                        float a = Mathf.Clamp01(Mathf.Max(edge * 1.6f, inside)) * (r > 0.97f ? 0f : 1f);
+                        pixels[y * size + x] = new Color32(255, 255, 255, (byte) (a * 255));
+                    }
+                }
+                _ringTexture.SetPixels32(pixels);
+                _ringTexture.Apply();
+                return _ringTexture;
+            }
+        }
+
+        /// <summary>A tall capsule outline for a barre: stretched along the strings, it keeps round ends.</summary>
+        private static Texture2D CapsuleTexture
+        {
+            get
+            {
+                if (_capsuleTexture != null) return _capsuleTexture;
+                const int w = 64, h = 512;
+                _capsuleTexture = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                var pixels = new Color32[w * h];
+                float radius = w / 2f;
+                for (int y = 0; y < h; y++)
+                {
+                    for (int x = 0; x < w; x++)
+                    {
+                        float px = x + 0.5f - radius;
+                        float py = Mathf.Clamp(y + 0.5f, radius, h - radius);
+                        float dy = y + 0.5f - py;
+                        float r = Mathf.Sqrt(px * px + dy * dy) / radius;
+                        float edge = Mathf.Clamp01(1f - Mathf.Abs(r - 0.8f) / 0.14f);
+                        float inside = r < 0.8f ? 0.2f : 0f;
+                        float a = Mathf.Clamp01(Mathf.Max(edge * 1.6f, inside)) * (r > 0.97f ? 0f : 1f);
+                        pixels[y * w + x] = new Color32(255, 255, 255, (byte) (a * 255));
+                    }
+                }
+                _capsuleTexture.SetPixels32(pixels);
+                _capsuleTexture.Apply();
+                return _capsuleTexture;
+            }
+        }
+
         private void OnDestroy()
         {
             foreach (var material in _materials.Values)
@@ -915,6 +1171,90 @@ namespace YARG.Gameplay.Visuals
             {
                 Destroy(_stringMesh);
             }
+        }
+    }
+
+    /// <summary>
+    /// Suggests fingers for a chord shape (tabs rarely say). A barre when three or more strings (or two far apart)
+    /// share the lowest fret and other notes sit above it (or four or more strings share it), with no open string
+    /// under it; the other
+    /// fingers follow the frets, one finger per fret from the lowest, never reusing a finger.
+    /// </summary>
+    public static class ChordFingering
+    {
+        /// <returns>The finger (1 index .. 4 little) for each note, 0 for open strings or when no fingering fits.</returns>
+        public static int[] Assign(int[] strings, int[] frets, out int barreFret, out int barreLow, out int barreHigh)
+        {
+            int n = frets.Length;
+            var fingers = new int[n];
+            barreFret = 0;
+            barreLow = barreHigh = -1;
+
+            int minFret = int.MaxValue, maxFret = 0, fretted = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (frets[i] <= 0) continue;
+                fretted++;
+                minFret = System.Math.Min(minFret, frets[i]);
+                maxFret = System.Math.Max(maxFret, frets[i]);
+            }
+            if (fretted == 0) return fingers;
+
+            // A barre at the lowest fret
+            int atMin = 0, low = int.MaxValue, high = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (frets[i] != minFret) continue;
+                atMin++;
+                low = System.Math.Min(low, strings[i]);
+                high = System.Math.Max(high, strings[i]);
+            }
+            // Two strings make a barre only far apart (Bm's A and e strings), not across one note (D's G and e)
+            bool barre = (atMin >= 3 || (atMin == 2 && high - low >= 3)) && (maxFret > minFret || atMin >= 4);
+            if (barre)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    if (frets[i] == 0 && strings[i] > low && strings[i] < high) { barre = false; break; }
+                }
+            }
+            if (barre)
+            {
+                barreFret = minFret;
+                barreLow = low;
+                barreHigh = high;
+            }
+
+            if (maxFret - minFret >= 4) return fingers; // a stretch: no suggestion
+
+            // The rest, lowest fret first, then lowest string
+            var order = new List<int>();
+            for (int i = 0; i < n; i++)
+            {
+                if (frets[i] <= 0) continue;
+                if (barre && frets[i] == minFret && strings[i] >= low && strings[i] <= high)
+                {
+                    fingers[i] = 1;
+                    continue;
+                }
+                order.Add(i);
+            }
+            order.Sort((a, b) => frets[a] != frets[b] ? frets[a].CompareTo(frets[b]) : strings[a].CompareTo(strings[b]));
+
+            int previous = barre ? 1 : 0;
+            foreach (int i in order)
+            {
+                int finger = System.Math.Max(frets[i] - minFret + 1, previous + 1);
+                if (finger > 4)
+                {
+                    // More notes than fingers: leave the numbers out
+                    for (int k = 0; k < n; k++) fingers[k] = 0;
+                    return fingers;
+                }
+                fingers[i] = finger;
+                previous = finger;
+            }
+            return fingers;
         }
     }
 }

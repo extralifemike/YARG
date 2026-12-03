@@ -8,7 +8,7 @@ using YARG.Themes;
 namespace YARG.Gameplay.Visuals
 {
     /// <summary>
-    /// A Rocksmith-style pro guitar note: the theme's guitar gem, tilted to face the player, in its string's color at
+    /// A pro guitar note: the theme's guitar gem, tilted to face the player, in its string's color at
     /// its string's height and over its fret, with the fret number on it. Open strings use the theme's open note
     /// stretched across the hand window. The first note of a chord also draws the chord's frame and name.
     /// Positions follow <see cref="ProGuitarNeck"/> as it pans.
@@ -31,7 +31,7 @@ namespace YARG.Gameplay.Visuals
         private const float GEM_TILT = -70f; // the gem lies flat on the highway; tilt its face toward the camera
 
         // Gems approach leaning back and swing up to stand straight, facing the player, exactly when they should
-        // be played (Rocksmith style), speeding up as they go so the moment they're upright is the moment to play
+        // be played, speeding up as they go so the moment they're upright is the moment to play
         private const float GEM_UPRIGHT = -90f;
         private const float GEM_LEANING_BACK = -35f;
         private const double LAND_TIME = 0.5;
@@ -89,15 +89,17 @@ namespace YARG.Gameplay.Visuals
         private MeshRenderer[] _frameRenderers;
         private TextMeshPro _chordName;
 
-        // Rocksmith-style chord box: spans the hand's frets from the board up past the top string, with a tinted
+        // Chord box: spans the hand's frets from the board up past the top string, with a tinted
         // fill the first time a chord comes up (repeats are the bare frame), and each fret's number at its foot
         private Transform _frameFill;
         private MeshRenderer _frameFillRenderer;
         private TextMeshPro[] _chordNumbers;
-        // White frames, see-through (no fill): the first chord shows its notes, repeats are the bare frame
+        // White frames with a light blue fill: the first chord shows its notes through it, repeats are the short
+        // bare frame (filled a little more, since they're small and have nothing else in them)
         private static readonly Color FrameColor = new(1f, 1f, 1f, 0.9f);
         private static readonly Color RepeatFrameColor = new(1f, 1f, 1f, 0.6f);
-        private static readonly Color FrameFillColor = new(0f, 0f, 0f, 0f);
+        private static readonly Color FrameFillColor = new(0.25f, 0.6f, 1f, 0.15f);
+        private static readonly Color RepeatFrameFillColor = new(0.25f, 0.6f, 1f, 0.25f);
         private static readonly Color HoldEdgeColor = new(1f, 1f, 1f, 0.8f);
         private static readonly Color ChordNumberColor = new(1f, 0.72f, 0.2f, 1f);     // the chord's own frets
         private static readonly Color HandMarkerColor = new(0.6f, 0.85f, 1f, 1f);      // fret markers in the hand
@@ -118,17 +120,17 @@ namespace YARG.Gameplay.Visuals
         private bool IsSlide => NoteRef.SlideToFret >= 0 && NoteRef.SlideToFret != NoteRef.Fret;
         private bool IsChordFrameOwner => NoteRef.IsParent && NoteRef.ChildNotes.Count > 0;
 
-        /// <summary>A chord the same as the one before it: drawn as just its frame (Rocksmith style).</summary>
+        /// <summary>A chord the same as the one before it: drawn as just its frame.</summary>
         private bool _repeatChord;
 
-        /// <summary>A lone fretted note: its fret number sits at the foot of its stem (Rocksmith style).</summary>
+        /// <summary>A lone fretted note: its fret number sits at the foot of its stem.</summary>
         private bool ShowsFretNumber => !_repeatChord && !NoteRef.IsMuted && NoteRef.Fret > 0 &&
             NoteRef.ParentOrSelf.ChildNotes.Count == 0;
 
         protected override float RemovePointOffset =>
             (float) System.Math.Max(NoteRef.TimeLength, HoldTime) * Player.NoteSpeed;
 
-        /// <summary>How long a chord's shape is held (Rocksmith's hand shape); 0 for other notes.</summary>
+        /// <summary>How long a chord's shape is held (the chart's hand shape); 0 for other notes.</summary>
         private double HoldTime => IsChordFrameOwner && NoteRef.HandShapeEnd > NoteRef.Time + 0.1
             ? NoteRef.HandShapeEnd - NoteRef.Time
             : 0;
@@ -176,7 +178,7 @@ namespace YARG.Gameplay.Visuals
                 MeasureGems();
             }
 
-            // A plain bar in the string's color: open strings (Rocksmith style, across the hand), and every
+            // A plain bar in the string's color: open strings (across the hand), and every
             // note if the theme has no gems
             _fallbackHead = neck.CreateBox("Note", transform, Color.white);
             _fallbackRenderer = _fallbackHead.GetComponent<MeshRenderer>();
@@ -399,7 +401,7 @@ namespace YARG.Gameplay.Visuals
             }
             _chordName.gameObject.SetActive(frame && !_repeatChord && !string.IsNullOrEmpty(NoteRef.ChordName));
             _chordName.text = NoteRef.ChordName;
-            _frameFill.gameObject.SetActive(false); // see-through box: no blue fill
+            _frameFill.gameObject.SetActive(frame); // light blue fill inside the frame
 
             foreach (var number in _chordNumbers)
             {
@@ -768,6 +770,11 @@ namespace YARG.Gameplay.Visuals
             // Frame corners relative to this note
             float left = minX - x, right = maxX - x;
             float bottom = -y + 0.004f, top = neck.TopStringY - y + FRAME_PADDING;
+            if (_repeatChord)
+            {
+                // Repeats of the same chord: a box a third as tall, so a new chord stands out
+                top = bottom + (top - bottom) / 3f;
+            }
             float w = right - left, h = top - bottom;
             float cx = (left + right) / 2f, cy = (bottom + top) / 2f;
             float thickness = _repeatChord ? FRAME_THICKNESS : FRAME_THICKNESS * 1.6f;
@@ -791,7 +798,7 @@ namespace YARG.Gameplay.Visuals
         }
 
         /// <summary>
-        /// Rocksmith-style numbers along the foot of a new chord's box: the chord's frets in gold, and the usual
+        /// Numbers along the foot of a new chord's box: the chord's frets in gold, and the usual
         /// fret markers (3, 5, 7, 9, 12...) across the rest of the view, brighter inside the hand.
         /// </summary>
         private void PlaceChordNumbers(ProGuitarNeck neck, float x, float bottom)
@@ -934,7 +941,7 @@ namespace YARG.Gameplay.Visuals
             {
                 SetColor(frame, _repeatChord ? RepeatFrameColor : FrameColor);
             }
-            SetColor(_frameFillRenderer, FrameFillColor);
+            SetColor(_frameFillRenderer, _repeatChord ? RepeatFrameFillColor : FrameFillColor);
 
             float alpha = Mathf.Max(0f, _fade);
             _number.alpha = alpha;

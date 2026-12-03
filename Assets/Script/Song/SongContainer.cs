@@ -678,7 +678,7 @@ namespace YARG.Song
         }
 
         /// <summary>
-        /// Songs grouped by the real guitar parts they have (linked Rocksmith CDLC or native pro guitar charts):
+        /// Songs grouped by the real guitar parts they have (linked Real Guitar charts or native pro guitar charts):
         /// Lead (22-fret pro guitar), Rhythm (17-fret pro guitar) and Bass (22-fret pro bass). Songs with all
         /// three come first; songs with none go last.
         /// </summary>

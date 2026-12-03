@@ -152,9 +152,12 @@ namespace YARG.Settings
 
                 new HeaderMetadata("Input"),
                 nameof(Settings.MicrophoneSensitivity),
+                nameof(Settings.RealGuitarInput),
+                new ButtonRowMetadata(nameof(Settings.RescanRealGuitarInputs)),
                 nameof(Settings.RealGuitarExclusive),
                 nameof(Settings.RealGuitarHearGuitar),
                 nameof(Settings.RealGuitarVolume),
+                nameof(Settings.RealGuitarMissVolume),
 
                 new HeaderMetadata("RealGuitarStringColors"),
                 nameof(Settings.RealGuitarString1Color),
@@ -382,6 +385,7 @@ namespace YARG.Settings
             Settings.RememberOutputDevice(outputMode, Settings.OutputDevice.Value);
             Settings.OutputDevice.UpdateValues(outputMode);
             Settings.AsioBufferSize.UpdateValues();
+            Settings.RealGuitarInput.UpdateValues();
 
             SettingContainer.IsInitialized = true;
 

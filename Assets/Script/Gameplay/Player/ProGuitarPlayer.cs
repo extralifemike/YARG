@@ -79,21 +79,22 @@ namespace YARG.Gameplay.Player
 
         /// <summary>
         /// How far the neck and notes are shifted sideways, so the camera looks along the neck from one side
-        /// (Rocksmith style) and back-to-back chords spread out instead of stacking. Negative puts the camera
+        /// and back-to-back chords spread out instead of stacking. Negative puts the camera
         /// to the right of the hand.
         /// </summary>
-        public const float SIDE_OFFSET = 0f; // Rocksmith looks straight down the hand's lanes (was -0.45, side-on)
+        public const float SIDE_OFFSET = 0f; // Looks straight down the hand's lanes (was -0.45, side-on)
 
-        /// <summary>Rocksmith's default puts the low E string on top. Set false to invert (tab order).</summary>
+        /// <summary>The usual default puts the low E string on top. Set false to invert (tab order).</summary>
         public static bool LowStringOnTop = true;
 
-        // Rocksmith-style view: lower and flatter than the five-fret camera, looking along the strings
+        // The view: low and flat, looking along the strings toward the notes coming in
+        // (chosen in the camera preview; was height 2.02, distance 1.45, tilt 21.4, field of view 46)
         private static readonly CameraPreset NeckCamera = new("Pro Guitar Neck", true)
         {
-            FieldOfView = 46f, // zoomed in on the notes (was 55)
-            PositionY = 2.02f,
-            PositionZ = 1.45f,
-            Rotation = 21.4f,
+            FieldOfView = 56f,
+            PositionY = 1.30f,
+            PositionZ = 1.60f,
+            Rotation = 8f,
             FadeLength = 1.25f,
             CurveFactor = 0f,
         };
@@ -105,7 +106,7 @@ namespace YARG.Gameplay.Player
 
         protected override CameraPreset GetCameraPreset() => NeckCamera;
 
-        // Rocksmith-style long highway: notes are spread out further, so busy passages read more easily
+        // A long highway: notes are spread out further, so busy passages read more easily
         protected override float HighwayLengthScale => 2f;
 
         // Fixed look-ahead regardless of the profile's note speed: the visible highway runs from the strike
@@ -140,7 +141,8 @@ namespace YARG.Gameplay.Player
             // Must happen before base.Initialize, which themes the pool's note prefab
             PrepareNotePrefab();
 
-            SetClunkVolume(MISS_CLUNK_VOLUME);
+            SetClunkVolume(MISS_CLUNK_VOLUME * MissVolumeSetting);
+            _songMixer = mixer;
 
             base.Initialize(index, player, chart, trackView, mixer, currentHighScore);
 
@@ -358,8 +360,11 @@ namespace YARG.Gameplay.Player
         /// (the audio input's own delay, plus enough of the note to tell its pitch, longer for low bass notes), and
         /// the engine can't take an input older than the time it has already reached. Running it this far behind
         /// lets each note be scored at the moment it was picked rather than the moment it was recognised.
+        /// 100 ms: logs show notes recognised 20-40 ms after the pick on average. Lower than the old 150 ms so a
+        /// miss (and its clunk) is noticed sooner; a note recognised later than this is moved to the engine's
+        /// current time rather than lost (the log says "Engine was forced to move an input time").
         /// </summary>
-        private const double LISTEN_DELAY = 0.15;
+        private const double LISTEN_DELAY = 0.10;
 
         protected override void UpdateInputs(double time)
         {
@@ -968,7 +973,7 @@ namespace YARG.Gameplay.Player
         }
 
         /// <summary>
-        /// True if this chord has the same strings and frets as the chord just before it. Rocksmith draws repeats
+        /// True if this chord has the same strings and frets as the chord just before it. Repeats are drawn
         /// as a bare frame, without gems, so runs of the same chord don't pile up into a wall.
         /// </summary>
         public bool IsRepeatedChord(ProGuitarNote chord)
@@ -1022,6 +1027,55 @@ namespace YARG.Gameplay.Player
         /// <summary>
         /// Every note (chord notes included) starting in [from, to] that hasn't been hit or missed yet.
         /// </summary>
+        /// <summary>A chord to show a hand shape for: two or more fretted notes.</summary>
+        public static bool IsShapeChord(ProGuitarNote chord)
+        {
+            int fretted = 0;
+            foreach (var note in chord.AllNotes)
+            {
+                if (note.Fret > 0) fretted++;
+            }
+            return fretted >= 2;
+        }
+
+        /// <summary>The first chord with a hand shape starting within [from, to], or null.</summary>
+        public ProGuitarNote GetNextShapeChord(double from, double to)
+        {
+            var notes = Notes;
+            if (notes == null || notes.Count == 0) return null;
+
+            int lo = 0, hi = notes.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (notes[mid].Time < from) lo = mid + 1; else hi = mid;
+            }
+            for (int i = lo; i < notes.Count && notes[i].Time <= to; i++)
+            {
+                if (IsShapeChord(notes[i])) return notes[i];
+            }
+            return null;
+        }
+
+        /// <summary>The latest chord with a hand shape that started before <paramref name="time"/> (looking a few back), or null.</summary>
+        public ProGuitarNote GetLastShapeChord(double time)
+        {
+            var notes = Notes;
+            if (notes == null || notes.Count == 0) return null;
+
+            int lo = 0, hi = notes.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (notes[mid].Time < time) lo = mid + 1; else hi = mid;
+            }
+            for (int i = lo - 1; i >= 0 && i >= lo - 16; i--)
+            {
+                if (IsShapeChord(notes[i])) return notes[i];
+            }
+            return null;
+        }
+
         public void GetUpcomingNotes(double from, double to, List<ProGuitarNote> result)
         {
             result.Clear();
@@ -1203,12 +1257,7 @@ namespace YARG.Gameplay.Player
             if (!streakBreak && !GameManager.IsSeekingReplay && Time.unscaledTime - _lastClunkAt >= MISS_CLUNK_GAP)
             {
                 _lastClunkAt = Time.unscaledTime;
-                GlobalAudioHandler.PlaySoundEffect(MissClunks[_nextClunk]);
-                if (_clunksLogged < 3)
-                {
-                    _clunksLogged++;
-                    YargLogger.LogFormatInfo("Real guitar: miss sound {0} played", MissClunks[_nextClunk]);
-                }
+                PlayMissClunk(_nextClunk);
                 _nextClunk = (_nextClunk + 1) % MissClunks.Length;
             }
 
@@ -1236,8 +1285,131 @@ namespace YARG.Gameplay.Player
             }
         }
 
+        // The clunks play inside the song's own mixer, on the same path as the music, scheduled a moment ahead
+        // (the way YARG plays crowd claps). YARG's separate sound-effect path wasn't audible during Real Guitar
+        // songs. If the song mixer can't take them, they fall back to that path.
+        private const double MISS_CLUNK_LEAD = 0.005;
+        private StemMixer _songMixer;
+        private BassOneShotChannel[] _clunkChannels;
+        private List<double>[] _clunkTimes;
+        private bool _clunkChannelsFailed;
+        private bool _clunkVolumeHooked;
+
+        private bool EnsureClunkChannels()
+        {
+            if (_clunkChannels != null) return true;
+            if (_clunkChannelsFailed || _songMixer == null) return false;
+            try
+            {
+                int channelId = SettingsManager.Settings.OutputChannelSfx.Value;
+                if (channelId == -1) channelId = SettingsManager.Settings.OutputChannelDefault.Value;
+
+                var channels = new BassOneShotChannel[MissClunks.Length];
+                var times = new List<double>[MissClunks.Length];
+                for (int i = 0; i < MissClunks.Length; i++)
+                {
+                    int stream = GlobalAudioHandler.CreateSoundEffectStream(MissClunks[i]);
+                    if (stream == 0)
+                    {
+                        throw new InvalidOperationException($"no sample stream for {MissClunks[i]}");
+                    }
+                    times[i] = new List<double>();
+                    var outputChannel = GlobalAudioHandler.CreateOutputChannel(channelId);
+                    channels[i] = (BassOneShotChannel) _songMixer.CreateOneShotChannel(stream, times[i], 0, outputChannel);
+                    channels[i].SetEnabled(true);
+                }
+                _clunkChannels = channels;
+                _clunkTimes = times;
+                ApplyClunkVolume();
+                if (!_clunkVolumeHooked)
+                {
+                    SettingsManager.Settings.SfxVolume.OnChange += OnSfxVolumeChanged;
+                    SettingsManager.Settings.RealGuitarMissVolume.OnChange += OnSfxVolumeChanged;
+                    _clunkVolumeHooked = true;
+                }
+                YargLogger.LogFormatInfo("Real guitar: miss sounds go through the song mixer (sound effects volume {0:0.00})",
+                    GlobalAudioHandler.GetTrueVolume(SongStem.Sfx));
+                return true;
+            }
+            catch (Exception exception)
+            {
+                _clunkChannelsFailed = true;
+                YargLogger.LogException(exception, "Real guitar: couldn't put the miss sounds in the song mixer; " +
+                    "using YARG's sound effects instead");
+                return false;
+            }
+        }
+
+        private void OnSfxVolumeChanged(float _) => ApplyClunkVolume();
+
+        /// <summary>Settings → Sound → Real Guitar Miss Sound Volume (1 = normal, up to 3).</summary>
+        private static float MissVolumeSetting => SettingsManager.Settings?.RealGuitarMissVolume?.Value ?? 1f;
+
+        private void ApplyClunkVolume()
+        {
+            if (_clunkChannels == null) return;
+            double volume = GlobalAudioHandler.GetTrueVolume(SongStem.Sfx) * MISS_CLUNK_VOLUME * MissVolumeSetting;
+            foreach (var channel in _clunkChannels) channel.SetVolume(volume);
+        }
+
+        private void PlayMissClunk(int which)
+        {
+            string path = "sound effects";
+            if (EnsureClunkChannels())
+            {
+                // The song mixer works ahead of what you hear, and a play scheduled before where it has got to is
+                // skipped: so never earlier than the mixer's own position
+                double heard = GameManager.GetAudioPlaybackTime(GameManager.SongTime);
+                double at = heard + MISS_CLUNK_LEAD;
+                if (_clunkChannels[which].TryGetSchedulingPosition(out double mixerAt) && mixerAt + MISS_CLUNK_LEAD > at)
+                {
+                    if (_clunksLogged < 5)
+                    {
+                        YargLogger.LogFormatInfo("Real guitar: the song mixer is {0:0} ms ahead of what you hear; miss sound moved to match",
+                            (mixerAt - heard) * 1000);
+                    }
+                    at = mixerAt + MISS_CLUNK_LEAD;
+                }
+                var times = _clunkTimes[which];
+                // Plays already passed don't need keeping
+                times.RemoveAll(t => t < at - 5);
+                times.Add(at);
+                _clunkChannels[which].UpdateSchedule(times);
+                path = "song mixer";
+            }
+            else
+            {
+                GlobalAudioHandler.PlaySoundEffect(MissClunks[which]);
+            }
+
+            if (_clunksLogged < 5)
+            {
+                _clunksLogged++;
+                YargLogger.LogFormatInfo("Real guitar: miss sound {0} played via {1} (sound effects volume {2:0.00}, miss sound volume {3:0.00})",
+                    MissClunks[which], path, GlobalAudioHandler.GetTrueVolume(SongStem.Sfx), MissVolumeSetting);
+            }
+        }
+
+        private void DisposeClunkChannels()
+        {
+            if (_clunkVolumeHooked)
+            {
+                SettingsManager.Settings.SfxVolume.OnChange -= OnSfxVolumeChanged;
+                SettingsManager.Settings.RealGuitarMissVolume.OnChange -= OnSfxVolumeChanged;
+                _clunkVolumeHooked = false;
+            }
+            if (_clunkChannels == null) return;
+            foreach (var channel in _clunkChannels)
+            {
+                try { channel.Dispose(); }
+                catch (Exception exception) { YargLogger.LogException(exception, "Real guitar: closing a miss sound"); }
+            }
+            _clunkChannels = null;
+        }
+
         protected override void FinishDestruction()
         {
+            DisposeClunkChannels();
             SetClunkVolume(StockClunkVolume);
             _destroyed = true;
             _reopening?.ContinueWith(task =>
@@ -1264,7 +1436,7 @@ namespace YARG.Gameplay.Player
 
         public override void SetStemMuteState(bool muted)
         {
-            // Real Guitar never mutes the band's audio on a miss (like Rocksmith): a song's guitar track often holds
+            // Real Guitar never mutes the band's audio on a miss: a song's guitar track often holds
             // every guitar part, so muting it silenced parts nobody was playing. Misses are heard as a clunk instead.
             muted = false;
             if (IsStemMuted != muted)

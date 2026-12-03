@@ -175,6 +175,21 @@ namespace YARG.Audio.BASS
             }
         }
 
+        /// <summary>
+        /// The song position this channel's clock is at right now: the earliest time a play scheduled now can land
+        /// (a scheduled time before it has already gone by and isn't played). For one-off plays such as Real
+        /// Guitar's miss sound.
+        /// </summary>
+        public bool TryGetSchedulingPosition(out double songPosition)
+        {
+            songPosition = 0;
+            if (_disposed || _outputMixerHandle == 0)
+            {
+                return false;
+            }
+            return TryGetCurrentSongPosition(_outputMixerHandle, out songPosition, out _);
+        }
+
         internal void ResetAfterSeek() => Reanchor(true);
         internal void ResetAfterSpeedChange() => Reanchor(false);
 

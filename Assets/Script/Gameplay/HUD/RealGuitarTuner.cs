@@ -242,7 +242,7 @@ namespace YARG.Gameplay.HUD
             var listener = panel.Listener;
             if (listener != null && listener.Opening)
             {
-                panel.InputText.text = "Opening the guitar cable...";
+                panel.InputText.text = "Opening your guitar input...";
                 panel.NeedleImage.enabled = false;
                 return;
             }
@@ -255,7 +255,7 @@ namespace YARG.Gameplay.HUD
                     panel.Dot.color = Bad;
                 }
                 panel.InputText.text = listener == null ? "Can't open your guitar's input" : "Lost your guitar's input";
-                panel.Prompt.text = "Plug the guitar cable in and close Rocksmith, then restart the song";
+                panel.Prompt.text = "Plug your guitar in, check Settings > Sound > Guitar Input, and close any other program using it, then restart the song";
                 panel.Prompt.textWrappingMode = TextWrappingModes.Normal;
                 panel.NeedleImage.enabled = false;
                 return;
@@ -334,7 +334,7 @@ namespace YARG.Gameplay.HUD
         {
             panel.InputText.text = "Can't open your guitar's input";
             panel.BigNote.text = "-";
-            panel.Prompt.text = "Plug the guitar cable in and close Rocksmith, then restart the song";
+            panel.Prompt.text = "Plug your guitar in, check Settings > Sound > Guitar Input, and close any other program using it, then restart the song";
             panel.Prompt.textWrappingMode = TextWrappingModes.Normal;
             panel.Footer.text = "Press Enter to play without your guitar being heard";
             panel.NeedleImage.enabled = false;

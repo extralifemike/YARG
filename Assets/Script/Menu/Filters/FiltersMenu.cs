@@ -1784,17 +1784,20 @@ namespace YARG.Menu.Filters
 #endregion
 
 #region Real Guitar
-        // Songs with a real guitar chart (linked by the Guitar Pro Linker)
+        // Songs with a real guitar chart (made by the Guitar Pro Linker), split by what it was made from
         private const string RealGuitarGroupLabel = "Real Guitar";
-        private const string RealGuitarLinkedLabel = "Has a Real Guitar chart";
+        private const string RealGuitarLinkedLabel = "Guitar Pro chart";
+        private const string RealGuitarOtherLabel = "Other chart";
         private const string RealGuitarNotLinkedLabel = "No Real Guitar chart";
+        private static readonly string[] RealGuitarLabels =
+            { RealGuitarLinkedLabel, RealGuitarOtherLabel, RealGuitarNotLinkedLabel };
 
         private static IReadOnlyList<string> GetAllRealGuitarCached()
         {
             return GetAllCached(ref _cachedRealGuitar, ref _cachedRealGuitarSongCount, () =>
             {
                 var counts = GetRealGuitarCounts();
-                return new[] { RealGuitarLinkedLabel, RealGuitarNotLinkedLabel }
+                return RealGuitarLabels
                     .Where(label => counts.TryGetValue(label, out int count) && count > 0)
                     .ToArray();
             });
@@ -1814,38 +1817,58 @@ namespace YARG.Menu.Filters
         }
 
         private static string GetRealGuitarLabel(SongEntry song) =>
-            song.HasRealGuitarLink ? RealGuitarLinkedLabel : RealGuitarNotLinkedLabel;
+            !song.HasRealGuitarLink ? RealGuitarNotLinkedLabel
+            : song.RealGuitarFromOther ? RealGuitarOtherLabel
+            : RealGuitarLinkedLabel;
 
         // The Real Guitar choice is remembered on its own, whether or not "Remember Filters" is on
+        // (the first two keys keep their old names, so an earlier choice carries over)
         private const string RealGuitarLinkedPref = "RealGuitarFilter.HasCdlc";
+        private const string RealGuitarOtherPref = "RealGuitarFilter.Other";
         private const string RealGuitarNotLinkedPref = "RealGuitarFilter.NoCdlc";
+
+        private static string RealGuitarPref(string label) =>
+            label == RealGuitarLinkedLabel ? RealGuitarLinkedPref
+            : label == RealGuitarOtherLabel ? RealGuitarOtherPref
+            : RealGuitarNotLinkedPref;
 
         private void StoreRealGuitarChoice()
         {
-            bool linked = !_realGuitarEnabled.TryGetValue(RealGuitarLinkedLabel, out bool l) || l;
-            bool notLinked = !_realGuitarEnabled.TryGetValue(RealGuitarNotLinkedLabel, out bool n) || n;
-            PlayerPrefs.SetInt(RealGuitarLinkedPref, linked ? 1 : 0);
-            PlayerPrefs.SetInt(RealGuitarNotLinkedPref, notLinked ? 1 : 0);
+            foreach (var label in RealGuitarLabels)
+            {
+                bool on = !_realGuitarEnabled.TryGetValue(label, out bool value) || value;
+                PlayerPrefs.SetInt(RealGuitarPref(label), on ? 1 : 0);
+            }
             PlayerPrefs.Save();
         }
 
         private void RestoreRealGuitarChoice()
         {
-            if (PlayerPrefs.HasKey(RealGuitarLinkedPref))
-                _realGuitarEnabled[RealGuitarLinkedLabel] = PlayerPrefs.GetInt(RealGuitarLinkedPref, 1) != 0;
-            if (PlayerPrefs.HasKey(RealGuitarNotLinkedPref))
-                _realGuitarEnabled[RealGuitarNotLinkedLabel] = PlayerPrefs.GetInt(RealGuitarNotLinkedPref, 1) != 0;
+            foreach (var label in RealGuitarLabels)
+            {
+                string pref = RealGuitarPref(label);
+                // "Other" didn't exist before: it follows the old "has a chart" choice
+                if (!PlayerPrefs.HasKey(pref) && label == RealGuitarOtherLabel)
+                    pref = RealGuitarLinkedPref;
+                if (PlayerPrefs.HasKey(pref))
+                    _realGuitarEnabled[label] = PlayerPrefs.GetInt(pref, 1) != 0;
+            }
         }
 
         private static Func<SongEntry, bool> RememberedRealGuitarPredicate()
         {
-            bool linked = PlayerPrefs.GetInt(RealGuitarLinkedPref, 1) != 0;
-            bool notLinked = PlayerPrefs.GetInt(RealGuitarNotLinkedPref, 1) != 0;
-            if (linked == notLinked)
-                return null; // both (or neither, which the menu also treats as no filter)
-            return linked
-                ? song => song.HasRealGuitarLink
-                : song => !song.HasRealGuitarLink;
+            var shown = new HashSet<string>();
+            foreach (var label in RealGuitarLabels)
+            {
+                string pref = RealGuitarPref(label);
+                if (!PlayerPrefs.HasKey(pref) && label == RealGuitarOtherLabel)
+                    pref = RealGuitarLinkedPref;
+                if (PlayerPrefs.GetInt(pref, 1) != 0)
+                    shown.Add(label);
+            }
+            if (shown.Count == 0 || shown.Count == RealGuitarLabels.Length)
+                return null; // all (or none, which the menu also treats as no filter)
+            return song => shown.Contains(GetRealGuitarLabel(song));
         }
 #endregion
 
