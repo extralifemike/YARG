@@ -15,6 +15,7 @@ This is a personal fork. It isn't affiliated with or endorsed by the YARG team.
 - **More than one chart per song**: every chart you make for a song is kept, and the Linker's **Linked chart** choice (under Create) picks which one YARG uses.
 - **Filters**: in YARG and in the Linker, show only songs with a Guitar Pro chart, an other chart, or no chart.
 - **Neck view that follows your hand**: it pans to each new position as soon as the last notes have passed, and holds while a note is still ringing.
+- **Easier-to-read highway** (Settings → Sound → Real Guitar Highway, each on by default so you can compare): a Rocksmith-style camera that sits off to the side and zooms in on the frets in use, chords as a thin frame with gems only on the played frets and open strings as thin lines, strike-line targets for the next chord only, repeated chords as short blue boxes with a white outline, a glowing hand-position lane, and one fret number per chord.
 - **Built-in tuner**.
 - **String colours**: pick each string's colour in Settings → Sound (Real Guitar String Colors).
 - **Hear My Guitar** setting (off by default): plays your guitar through YARG's speakers if you aren't using an amp.

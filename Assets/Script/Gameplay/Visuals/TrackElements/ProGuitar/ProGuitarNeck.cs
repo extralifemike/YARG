@@ -67,6 +67,13 @@ namespace YARG.Gameplay.Visuals
         /// <summary>Lefty flip: frets run right to left.</summary>
         public bool Mirrored;
 
+        /// <summary>
+        /// YARG's highway surface is hidden (Rocksmith view): with Hand Position Lane on, the hand's frets get a dark
+        /// blue road up the highway between the glowing edges.
+        /// </summary>
+        public bool DarkLane;
+        private static readonly Color DarkLaneColor = new(0.03f, 0.13f, 0.3f, 0.5f);
+
         private ProGuitarPlayer _player;
         private int _stringCount;
         private float _centre = 3f;
@@ -147,6 +154,28 @@ namespace YARG.Gameplay.Visuals
         private MaterialPropertyBlock _block;
 
         public float FretWidth => WINDOW_WIDTH / _span;
+
+        // Settings → Sound → Real Guitar Highway (each on by default; off gives the older look to compare)
+        public static bool ClearChords => SettingsManager.Settings?.RealGuitarClearChords?.Value ?? true;
+        public static bool HandLaneOn => SettingsManager.Settings?.RealGuitarHandLane?.Value ?? true;
+        public static bool ZoomOn => SettingsManager.Settings?.RealGuitarZoomCamera?.Value ?? true;
+        public static bool OneChordNumber => SettingsManager.Settings?.RealGuitarOneChordNumber?.Value ?? true;
+
+        /// <summary>With Zoom on the Hand: the fewest frets across the highway, and the room kept beside the hand.</summary>
+        private const float ZOOM_MIN_SPAN = 4.6f;
+        private const float ZOOM_EXTRA = 0.5f;
+
+        /// <summary>Two notes this close together (seconds) count as the same chord for the strike-line targets.</summary>
+        private const float SAME_CHORD_TIME = 0.03f;
+        private const float OPEN_TARGET_HEIGHT = 0.018f;
+
+        // Hand position lane: a bright edge on each side of the hand's frets, with a soft glow around it
+        private static readonly Color HandEdgeColor = new(0.3f, 0.95f, 1f, 0.95f);
+        private static readonly Color HandGlowColor = new(0.3f, 0.9f, 1f, 0.22f);
+        private const float HAND_EDGE_WIDTH = 0.022f;
+        private const float HAND_GLOW_WIDTH = 0.09f;
+        private Transform[] _handEdges;
+        private MeshRenderer[] _handEdgeRenderers;
 
         /// <summary>Lowest and highest fret position currently in the hand window.</summary>
         public float HandLow => _handLow;
@@ -282,10 +311,19 @@ namespace YARG.Gameplay.Visuals
             double now = _player.VisualTime;
             _player.GetUpcomingNotes(now, now + OUTLINE_LOOK_AHEAD, _upcoming);
 
+            // Clear Chords: only the next chord (everything starting with the first upcoming note) gets a target
+            bool clear = ClearChords;
+            double nextTime = double.MaxValue;
+            foreach (var note in _upcoming)
+            {
+                if (note.Time < nextTime) nextTime = note.Time;
+            }
+
             int used = 0;
             foreach (var note in _upcoming)
             {
                 float timeUntil = (float) (note.Time - now);
+                bool target = !clear || note.Time - nextTime <= SAME_CHORD_TIME;
                 float approach = 1f - Mathf.Clamp01(timeUntil / OUTLINE_LOOK_AHEAD); // 0 far, 1 at the strings
 
                 if (timeUntil < STRING_CUE_LOOK_AHEAD && note.String >= 0 && note.String < _stringCount)
@@ -300,7 +338,7 @@ namespace YARG.Gameplay.Visuals
                     _fretCueColor[note.Fret] = StringColor(note.String);
                 }
 
-                if (used >= MAX_OUTLINES)
+                if (used >= MAX_OUTLINES || !target)
                 {
                     continue;
                 }
@@ -320,7 +358,9 @@ namespace YARG.Gameplay.Visuals
 
                 var outline = GetOutline(used++);
                 float y = StringY(note.String);
-                const float height = 0.12f; // tall enough to read at a glance
+                // Tall enough to read at a glance; with Clear Chords an open string is just a thin line on its string
+                bool openLine = clear && note.Fret <= 0;
+                float height = openLine ? OPEN_TARGET_HEIGHT : 0.12f;
                 float z = StrikeZ - 0.005f;
 
                 SetOutlineSide(outline, 0, new Vector3(x, y + height / 2f, z), new Vector3(width, OUTLINE_THICKNESS, OUTLINE_THICKNESS));
@@ -338,11 +378,19 @@ namespace YARG.Gameplay.Visuals
                 // The inside fills in from the middle as the note comes down, completely at the moment to play
                 float fill = approach * approach;
                 outline.Fill.gameObject.SetActive(fill > 0.02f);
-                outline.Fill.localScale = new Vector3(width * fill, height * fill, 0.001f);
+                outline.Fill.localScale = openLine
+                    ? new Vector3(width * fill, height, 0.001f)
+                    : new Vector3(width * fill, height * fill, 0.001f);
                 outline.Fill.localPosition = new Vector3(x, y, z + 0.002f);
                 var fillColor = StringColor(note.String);
-                fillColor.a = 0.25f + 0.55f * fill;
+                // Clear Chords: a light tint, so the fret (and the ring on it) still shows through
+                fillColor.a = clear ? (openLine ? 0.35f + 0.5f * fill : 0.1f + 0.25f * fill) : 0.25f + 0.55f * fill;
                 SetColor(outline.FillRenderer, fillColor);
+                if (openLine)
+                {
+                    // No box around an open string: the line itself is the target
+                    foreach (var side in outline.Sides) side.gameObject.SetActive(false);
+                }
             }
 
             ApplyFretCues();
@@ -549,9 +597,13 @@ namespace YARG.Gameplay.Visuals
                 high = Mathf.Max(high, noteHigh + HAND_MARGIN);
             }
 
-            // Never zoom: the number of frets on screen stays fixed so the highway doesn't distort. Centre on the
-            // hand, then slide just enough to fit notes outside it, if they fit at all.
-            _targetSpan = VisibleFrets;
+            // Zoom on the Hand: just wide enough for the hand (and any notes outside it), so the frets in use fill
+            // the highway. Off: the number of frets on screen stays fixed. Either way, centre on the hand, then slide
+            // just enough to fit notes outside it, if they fit at all.
+            _targetSpan = ZoomOn
+                ? Mathf.Clamp(Mathf.Max(_targetHandHigh - _targetHandLow + 2f * HAND_MARGIN + ZOOM_EXTRA, high - low),
+                    ZOOM_MIN_SPAN, VisibleFrets)
+                : VisibleFrets;
             float centre = handCentre;
             float half = _targetSpan / 2f;
             if (high - low <= _targetSpan)
@@ -806,6 +858,15 @@ namespace YARG.Gameplay.Visuals
             _board.GetComponent<MeshRenderer>().sharedMaterial.renderQueue = 2990;
             _handHighlight = CreateBox("Hand Position", transform, new Color(0.04f, 0.2f, 0.45f, 0.14f));
             _handHighlight.GetComponent<MeshRenderer>().sharedMaterial.renderQueue = 2990;
+
+            // Hand position lane: 0 and 1 are the bright edges, 2 and 3 the glow around them
+            _handEdges = new Transform[4];
+            _handEdgeRenderers = new MeshRenderer[4];
+            for (int i = 0; i < 4; i++)
+            {
+                _handEdges[i] = CreateBox(i < 2 ? "Hand Lane Edge" : "Hand Lane Glow", transform, Color.white);
+                _handEdgeRenderers[i] = _handEdges[i].GetComponent<MeshRenderer>();
+            }
         }
 
         // ------------------------------------------------------------------------------------------------
@@ -891,11 +952,34 @@ namespace YARG.Gameplay.Visuals
             _board.localPosition = new Vector3((boardLow + boardHigh) / 2f, -0.003f, (farZ + boardFront) / 2f);
 
             // The hand's frets were tinted blue on the highway; now left clear (the yellow fret numbers show the hand)
-            _handHighlight.gameObject.SetActive(false);
+            _handHighlight.gameObject.SetActive(DarkLane && HandLaneOn);
             float handLow = Mathf.Max(0f, HandLow);
             float handHigh = HandHigh;
             _handHighlight.localScale = new Vector3((handHigh - handLow) * FretWidth, 0.001f, laneLength);
             _handHighlight.localPosition = new Vector3((FretToX(handLow) + FretToX(handHigh)) / 2f, 0.001f, laneMidZ);
+            if (DarkLane && HandLaneOn)
+            {
+                SetColor(_handHighlight.GetComponent<MeshRenderer>(), DarkLaneColor);
+            }
+
+            // Hand position lane: glowing edges on both sides of the hand's frets, from a little in front of the
+            // strings to the far end. Raised off the track surface so they don't flicker against it.
+            bool showLane = HandLaneOn;
+            float laneFront = strikeZ - 0.25f;
+            float edgeLength = farZ - laneFront;
+            float edgeMidZ = (farZ + laneFront) / 2f;
+            for (int i = 0; i < _handEdges.Length; i++)
+            {
+                var edge = _handEdges[i];
+                edge.gameObject.SetActive(showLane);
+                if (!showLane) continue;
+                bool glow = i >= 2;
+                float ex = FretToX(i % 2 == 0 ? handLow : handHigh);
+                float width = glow ? HAND_GLOW_WIDTH : HAND_EDGE_WIDTH;
+                edge.localScale = new Vector3(width, glow ? 0.004f : 0.008f, edgeLength);
+                edge.localPosition = new Vector3(ex, glow ? 0.008f : 0.012f, edgeMidZ);
+                SetColor(_handEdgeRenderers[i], glow ? HandGlowColor : HandEdgeColor);
+            }
         }
 
         /// <summary>Scales a label with the fret width so numbers stay inside their fret when zoomed.</summary>

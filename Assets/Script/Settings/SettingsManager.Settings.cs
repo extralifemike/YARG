@@ -582,6 +582,21 @@ namespace YARG.Settings
             /// <summary>How loud Real Guitar's miss sound is, on top of SFX Volume (2 by default, up to 3x)</summary>
             public VolumeSetting RealGuitarMissVolume { get; } = new(2f, 3f);
 
+            /// <summary>Real Guitar chords: a thin frame with gems only on the played frets, and strike-line targets for the next chord only</summary>
+            public ToggleSetting RealGuitarClearChords { get; } = new(true);
+
+            /// <summary>Real Guitar: a chord the same as the one before it is just an empty outline</summary>
+            public ToggleSetting RealGuitarRepeatOutlines { get; } = new(true);
+
+            /// <summary>Real Guitar: glowing lane edges up the highway around the hand's frets</summary>
+            public ToggleSetting RealGuitarHandLane { get; } = new(true);
+
+            /// <summary>Real Guitar: the view zooms in on the frets in use and the camera looks further down the highway</summary>
+            public ToggleSetting RealGuitarZoomCamera { get; } = new(true);
+
+            /// <summary>Real Guitar: one fret number per chord (its lowest fret) instead of a number for each fret</summary>
+            public ToggleSetting RealGuitarOneChordNumber { get; } = new(true);
+
             /// <summary>Real Guitar string colors, low E to high e (the same for every player on this PC)</summary>
             public static readonly Color[] DefaultRealGuitarStringColors =
             {

@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using YARG.Core.Chart;
 using YARG.Gameplay.Player;
+using YARG.Settings;
 using YARG.Themes;
 
 namespace YARG.Gameplay.Visuals
@@ -69,7 +70,14 @@ namespace YARG.Gameplay.Visuals
         public const string OPEN_LINE_NAME = "Open String Line";
 
         /// <summary>Open strings are a sustain line turned across the hand, if the prefab has one.</summary>
-        private bool UsesOpenLine => IsOpen && _openLine != null;
+        private bool UsesOpenLine => IsOpen && _openLine != null && !_thinOpen;
+
+        /// <summary>
+        /// Clear Chords: an open string in a chord is a thin line in its string's color across the frame (as in
+        /// Rocksmith), not a thick bar that hides the gems.
+        /// </summary>
+        private bool _thinOpen;
+        private const float THIN_OPEN_HEIGHT = 0.016f;
         private Transform _slide;
         private MeshRenderer _slideRenderer;
         private Transform _slideEnd;
@@ -100,6 +108,8 @@ namespace YARG.Gameplay.Visuals
         private static readonly Color RepeatFrameColor = new(1f, 1f, 1f, 0.6f);
         private static readonly Color FrameFillColor = new(0.25f, 0.6f, 1f, 0.15f);
         private static readonly Color RepeatFrameFillColor = new(0.25f, 0.6f, 1f, 0.25f);
+        // Smaller Repeated Chords: a short box with a blue tint inside a solid white outline
+        private static readonly Color RepeatBlueFill = new(0.2f, 0.55f, 1f, 0.38f);
         private static readonly Color HoldEdgeColor = new(1f, 1f, 1f, 0.8f);
         private static readonly Color ChordNumberColor = new(1f, 0.72f, 0.2f, 1f);     // the chord's own frets
         private static readonly Color HandMarkerColor = new(0.6f, 0.85f, 1f, 1f);      // fret markers in the hand
@@ -320,6 +330,7 @@ namespace YARG.Gameplay.Visuals
             }
 
             _repeatChord = Player.IsRepeatedChord(NoteRef.ParentOrSelf);
+            _thinOpen = IsOpen && ProGuitarNeck.ClearChords && NoteRef.ParentOrSelf.ChildNotes.Count > 0;
 
             if (HasGems)
             {
@@ -530,8 +541,10 @@ namespace YARG.Gameplay.Visuals
             }
             else
             {
-                _fallbackHead.localScale = new Vector3(width, IsOpen ? OPEN_BAR_HEIGHT : FALLBACK_HEIGHT, 0.05f);
-                height = FALLBACK_HEIGHT;
+                _fallbackHead.localScale = _thinOpen
+                    ? new Vector3(width, THIN_OPEN_HEIGHT, 0.02f)
+                    : new Vector3(width, IsOpen ? OPEN_BAR_HEIGHT : FALLBACK_HEIGHT, 0.05f);
+                height = _thinOpen ? THIN_OPEN_HEIGHT : FALLBACK_HEIGHT;
                 faceZ = -0.03f;
             }
 
@@ -804,8 +817,29 @@ namespace YARG.Gameplay.Visuals
         private void PlaceChordNumbers(ProGuitarNeck neck, float x, float bottom)
         {
             int used = 0;
+            // One Fret Number per Chord: just the chord's lowest fret, under that fret at the foot of the frame
+            if (ProGuitarNeck.OneChordNumber)
+            {
+                int lowest = int.MaxValue;
+                foreach (var note in NoteRef.AllNotes)
+                {
+                    if (note.Fret > 0 && !note.IsMuted) lowest = Mathf.Min(lowest, note.Fret);
+                }
+                if (!_repeatChord && _frame[0].gameObject.activeSelf && lowest != int.MaxValue)
+                {
+                    float textScale = Mathf.Clamp(neck.FretWidth / 0.33f, 0.6f, 1.4f) * 1.15f;
+                    var number = _chordNumbers[used++];
+                    number.gameObject.SetActive(true);
+                    number.text = lowest.ToString();
+                    var color = ChordNumberColor;
+                    color.a *= Mathf.Max(0f, _fade);
+                    number.color = color;
+                    number.transform.localPosition = new Vector3(neck.NoteX(lowest) - x, bottom + 0.07f, -0.01f);
+                    number.transform.localScale = Vector3.one * textScale;
+                }
+            }
             // Only while the box itself shows (it's hidden once the chord is played)
-            if (!_repeatChord && _frame[0].gameObject.activeSelf)
+            else if (!_repeatChord && _frame[0].gameObject.activeSelf)
             {
                 float textScale = Mathf.Clamp(neck.FretWidth / 0.33f, 0.6f, 1.4f);
                 float halfWindow = ProGuitarNeck.WINDOW_WIDTH * 0.8f;
@@ -937,11 +971,19 @@ namespace YARG.Gameplay.Visuals
             stemColor.a = 0.45f;
             SetColor(_stemRenderer, stemColor);
 
+            bool smallRepeats = SettingsManager.Settings?.RealGuitarRepeatOutlines?.Value ?? true;
             foreach (var frame in _frameRenderers)
             {
-                SetColor(frame, _repeatChord ? RepeatFrameColor : FrameColor);
+                SetColor(frame, _repeatChord ? (smallRepeats ? FrameColor : RepeatFrameColor) : FrameColor);
             }
-            SetColor(_frameFillRenderer, _repeatChord ? RepeatFrameFillColor : FrameFillColor);
+            // Clear Chords: almost no tint inside a new chord's frame, so its gems stand out; Repeated Chords as
+            // Outlines: a repeat is an empty frame
+            bool clear = ProGuitarNeck.ClearChords;
+            bool emptyRepeats = SettingsManager.Settings?.RealGuitarRepeatOutlines?.Value ?? true;
+            var fill = _repeatChord ? RepeatFrameFillColor : FrameFillColor;
+            if (_repeatChord && emptyRepeats) fill = RepeatBlueFill;
+            else if (!_repeatChord && clear) fill.a = 0.05f;
+            SetColor(_frameFillRenderer, fill);
 
             float alpha = Mathf.Max(0f, _fade);
             _number.alpha = alpha;

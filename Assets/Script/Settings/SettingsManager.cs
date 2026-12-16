@@ -159,6 +159,13 @@ namespace YARG.Settings
                 nameof(Settings.RealGuitarVolume),
                 nameof(Settings.RealGuitarMissVolume),
 
+                new HeaderMetadata("RealGuitarHighway"),
+                nameof(Settings.RealGuitarClearChords),
+                nameof(Settings.RealGuitarRepeatOutlines),
+                nameof(Settings.RealGuitarHandLane),
+                nameof(Settings.RealGuitarZoomCamera),
+                nameof(Settings.RealGuitarOneChordNumber),
+
                 new HeaderMetadata("RealGuitarStringColors"),
                 nameof(Settings.RealGuitarString1Color),
                 nameof(Settings.RealGuitarString2Color),

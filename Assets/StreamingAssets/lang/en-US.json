@@ -1770,6 +1770,7 @@
             "OffsetCalibration": "Offset Calibration",
             "Input": "Input",
             "RealGuitarStringColors": "Real Guitar String Colors",
+            "RealGuitarHighway": "Real Guitar Highway",
             "PresetSettings": "Preset Settings",
             "Debug": "Debug",
             "Advanced": "Advanced",
@@ -2666,6 +2667,26 @@
             "RealGuitarHearGuitar": {
                 "Name": "Hear My Guitar",
                 "Description": "Plays your guitar through the same speakers as YARG while you play Real Guitar. Off: the cable is only used to check your notes, and you hear just the song. Applies from the next song."
+            },
+            "RealGuitarClearChords": {
+                "Name": "Clear Chords",
+                "Description": "Chords are a thin frame with a gem only on each string's fret, open strings are thin lines, and the targets at the strings show only the next chord. Off: the older look, with solid bars across the hand."
+            },
+            "RealGuitarRepeatOutlines": {
+                "Name": "Smaller Repeated Chords",
+                "Description": "When a chord comes again (same frets, even if a strum leaves out a string), it's drawn as a short box with a blue tint and a white outline, so strummed passages stay clean. New chords stay full size."
+            },
+            "RealGuitarHandLane": {
+                "Name": "Hand Position Lane",
+                "Description": "Glowing lane edges run up the highway on each side of the frets your hand covers, so you can see where your hand goes before the notes arrive."
+            },
+            "RealGuitarZoomCamera": {
+                "Name": "Zoom on the Hand",
+                "Description": "Rocksmith's view: the camera sits close to the strings and looks down the highway, the neck is turned a little so it runs off to the right, and the view zooms in on the frets in use. Off: a fixed number of frets and the older, straight-on view. Applies from the next song."
+            },
+            "RealGuitarOneChordNumber": {
+                "Name": "One Fret Number per Chord",
+                "Description": "Each chord shows one fret number, under its lowest fret at the foot of its frame. Off: a number under every fret of the chord, plus the fret markers 3, 5, 7, 9 and 12."
             },
             "RealGuitarVolume": {
                 "Name": "Real Guitar Volume",

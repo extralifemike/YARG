@@ -104,7 +104,31 @@ namespace YARG.Gameplay.Player
 
         public double VisualTime => GameManager.VisualTime;
 
-        protected override CameraPreset GetCameraPreset() => NeckCamera;
+        // Zoom on the Hand: Rocksmith's view. Close to the strings and looking down the highway, with the neck turned
+        // a little so the high frets come toward you and the highway runs off to the right. Matched to a Rocksmith
+        // screenshot of the same moment: strings in the lower half, the far end of the highway near the top.
+        private static readonly CameraPreset CloseNeckCamera = new("Pro Guitar Neck Rocksmith", true)
+        {
+            FieldOfView = 58f,
+            PositionY = 1.55f,
+            PositionZ = 2.75f,
+            Rotation = 25f,
+            FadeLength = 1.25f,
+            CurveFactor = 0f,
+        };
+
+        /// <summary>With Zoom on the Hand: how far the neck is turned (degrees) and shifted sideways for Rocksmith's angle.</summary>
+        private const float ROCKSMITH_YAW = 9f;
+        private const float ROCKSMITH_SIDE_OFFSET = 0.38f;
+
+        /// <summary>True when this song uses the turned, off-centre Rocksmith view.</summary>
+        public bool UsesRocksmithView => ReferenceEquals(GetCameraPreset(), CloseNeckCamera);
+
+        /// <summary>Chosen once per song (the camera is set up at the start), from Settings → Zoom on the Hand.</summary>
+        private CameraPreset _cameraPreset;
+
+        protected override CameraPreset GetCameraPreset() =>
+            _cameraPreset ??= (SettingsManager.Settings?.RealGuitarZoomCamera?.Value ?? true) ? CloseNeckCamera : NeckCamera;
 
         // A long highway: notes are spread out further, so busy passages read more easily
         protected override float HighwayLengthScale => 2f;
@@ -850,13 +874,20 @@ namespace YARG.Gameplay.Player
             var pools = NotePool.transform.parent;
             if (pools != null && pools != transform)
             {
-                float offset = SIDE_OFFSET * (Player.Profile.LeftyFlip ? -1f : 1f);
+                float side = Player.Profile.LeftyFlip ? -1f : 1f;
+                float offset = (UsesRocksmithView ? ROCKSMITH_SIDE_OFFSET : SIDE_OFFSET) * side;
                 pools.localPosition = new Vector3(offset, pools.localPosition.y, pools.localPosition.z);
+                if (UsesRocksmithView)
+                {
+                    // Turned so the high frets come toward the camera, as in Rocksmith (mirrored for lefty)
+                    pools.localRotation = Quaternion.Euler(0f, ROCKSMITH_YAW * side, 0f);
+                }
             }
 
             // YARG's own highway surface (its edges and pattern) stays, under the neck's lanes. It can't shift
-            // sideways with the notes, so it's only hidden for the side-on view.
-            if (TrackMaterial != null && !Mathf.Approximately(SIDE_OFFSET, 0f))
+            // or turn with the notes, so it's hidden for the side-on and Rocksmith views (the neck draws its own lane).
+            bool moved = UsesRocksmithView || !Mathf.Approximately(SIDE_OFFSET, 0f);
+            if (TrackMaterial != null && moved)
             {
                 foreach (var renderer in TrackMaterial.GetComponentsInChildren<Renderer>(true))
                 {
@@ -876,6 +907,7 @@ namespace YARG.Gameplay.Player
             Neck.VisibleFrets = VISIBLE_FRETS;
             Neck.LowStringOnTop = LowStringOnTop;
             Neck.Mirrored = Player.Profile.LeftyFlip;
+            Neck.DarkLane = moved;
             Neck.Initialize(this, StringCount);
         }
 
@@ -1000,7 +1032,17 @@ namespace YARG.Gameplay.Player
             }
 
             var previous = notes[lo - 1];
-            if (previous.ChildNotes.Count != chord.ChildNotes.Count || chord.Time - previous.Time > 3.0)
+            if (chord.Time - previous.Time > 3.0)
+            {
+                return false;
+            }
+
+            if (SettingsManager.Settings?.RealGuitarRepeatOutlines?.Value ?? true)
+            {
+                return IsSameShape(previous, chord);
+            }
+
+            if (previous.ChildNotes.Count != chord.ChildNotes.Count)
             {
                 return false;
             }
@@ -1022,6 +1064,65 @@ namespace YARG.Gameplay.Player
                 }
             }
             return true;
+        }
+
+        /// <summary>
+        /// Rocksmith-style repeat: the same chord shape as the one before, even if this strum leaves out a string
+        /// or mutes one. Every fretted string of this chord must be fretted the same way in the previous chord, the
+        /// two must share at least two fretted strings, and if both are named, the names must match.
+        /// </summary>
+        private static bool IsSameShape(ProGuitarNote previous, ProGuitarNote chord)
+        {
+            if (previous.ChildNotes.Count == 0)
+            {
+                return false;
+            }
+            if (!string.IsNullOrEmpty(previous.ChordName) && !string.IsNullOrEmpty(chord.ChordName) &&
+                previous.ChordName != chord.ChordName)
+            {
+                return false;
+            }
+
+            int shared = 0;
+            foreach (var note in chord.AllNotes)
+            {
+                if (note.IsMuted || note.Fret <= 0)
+                {
+                    // Open and muted strings don't change the shape the hand holds
+                    continue;
+                }
+
+                bool found = false;
+                foreach (var other in previous.AllNotes)
+                {
+                    if (other.String == note.String && other.Fret == note.Fret && !other.IsMuted)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    return false;
+                }
+                shared++;
+            }
+
+            if (shared == 0)
+            {
+                // All open (or muted) strings: a repeat only if it's exactly the same strings
+                foreach (var note in chord.AllNotes)
+                {
+                    bool found = false;
+                    foreach (var other in previous.AllNotes)
+                    {
+                        if (other.String == note.String && other.Fret == note.Fret) { found = true; break; }
+                    }
+                    if (!found) return false;
+                }
+                return previous.ChildNotes.Count == chord.ChildNotes.Count;
+            }
+            return shared >= 2 || previous.ChildNotes.Count == chord.ChildNotes.Count;
         }
 
         /// <summary>
